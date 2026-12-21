@@ -243,12 +243,12 @@ export function DishwasherTub({
       {/* Left wall */}
       <mesh position={[min[0] - wallT / 2, h / 2, 0]} receiveShadow>
         <boxGeometry args={[wallT, h, d + wallT]} />
-        <meshStandardMaterial color="#84909d" metalness={0.65} roughness={0.38} transparent opacity={0.82} />
+        <meshStandardMaterial color="#84909d" metalness={0.65} roughness={0.38} transparent opacity={0.32} depthWrite={false} />
       </mesh>
       {/* Right wall */}
       <mesh position={[max[0] + wallT / 2, h / 2, 0]} receiveShadow>
         <boxGeometry args={[wallT, h, d + wallT]} />
-        <meshStandardMaterial color="#84909d" metalness={0.65} roughness={0.38} transparent opacity={0.82} />
+        <meshStandardMaterial color="#84909d" metalness={0.65} roughness={0.38} transparent opacity={0.32} depthWrite={false} />
       </mesh>
       {/* Top rim */}
       <mesh position={[0, h + wallT / 2, 0]}>

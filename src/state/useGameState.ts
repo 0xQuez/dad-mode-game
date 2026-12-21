@@ -80,6 +80,41 @@ function findInitialSpot(
   return fallback ?? { x: 0, z: 0 };
 }
 
+
+/**
+ * After Rotate / Tilt / rack switch, keep the ghost where it is if that spot is
+ * still valid. If the new pose or rack makes it invalid (e.g. a mouth-up saucepan
+ * whose raised handle only fits along part of the bottom rack, or cannot fit the
+ * top rack at all), slide it to the nearest valid spot, preferring spots that keep
+ * the spray wand clear. When nothing on this rack fits, stay put so the red
+ * "Outside rack" ghost explains why Place is disabled.
+ */
+function keepOrNudge(
+  load: Load,
+  sel: ActiveSelection,
+): { x: number; z: number } {
+  const here = load.preview({ itemId: sel.itemId, orientation: sel.orientation, rack: sel.rack, x: sel.x, z: sel.z });
+  if (here.ok) return { x: sel.x, z: sel.z };
+  const rack = DISHWASHER.racks[sel.rack];
+  const step = 1.25;
+  let best: { x: number; z: number; d: number } | null = null;
+  let bestBlocked: { x: number; z: number; d: number } | null = null;
+  for (let z = rack.minZ; z <= rack.maxZ; z += step) {
+    for (let x = rack.minX; x <= rack.maxX; x += step) {
+      const r = load.preview({ itemId: sel.itemId, orientation: sel.orientation, rack: sel.rack, x, z });
+      if (!r.ok) continue;
+      const d = (x - sel.x) ** 2 + (z - sel.z) ** 2;
+      if (!r.sprayWandBlocked) {
+        if (!best || d < best.d) best = { x, z, d };
+      } else if (!bestBlocked || d < bestBlocked.d) {
+        bestBlocked = { x, z, d };
+      }
+    }
+  }
+  const pick = best ?? bestBlocked;
+  return pick ? { x: pick.x, z: pick.z } : { x: sel.x, z: sel.z };
+}
+
 export function useGameState() {
   const [saved, setSaved] = useState<SavedState>(() => {
     const s = loadSavedState();
@@ -216,26 +251,32 @@ export function useGameState() {
     setSelection((cur) => {
       if (!cur) return null;
       playClick();
-      return { ...cur, orientation: rotateOrientation(cur.archetype, cur.orientation) };
+      const next = { ...cur, orientation: rotateOrientation(cur.archetype, cur.orientation) };
+      return { ...next, ...keepOrNudge(load, next) };
     });
-  }, []);
+  }, [load]);
 
   const tiltSelected = useCallback(() => {
     setSelection((cur) => {
       if (!cur) return null;
       playClick();
-      return { ...cur, orientation: tiltOrientation(cur.archetype, cur.orientation) };
+      const next = { ...cur, orientation: tiltOrientation(cur.archetype, cur.orientation) };
+      return { ...next, ...keepOrNudge(load, next) };
     });
-  }, []);
+  }, [load]);
 
   const switchRack = useCallback((next?: RackId) => {
     playClick();
     setActiveRack((curRack) => {
       const target = next ?? (curRack === "bottom" ? "top" : "bottom");
-      setSelection((curSel) => (curSel ? { ...curSel, rack: target } : null));
+      setSelection((curSel) => {
+        if (!curSel) return null;
+        const next = { ...curSel, rack: target };
+        return { ...next, ...keepOrNudge(load, next) };
+      });
       return target;
     });
-  }, []);
+  }, [load]);
 
   const confirmPlace = useCallback(() => {
     if (!selection || !ghostPreview) return;
