@@ -92,16 +92,22 @@ export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
   const pairs = findNestedPairs(grid);
 
   // Volume / footprint: bottom-rack floor columns used. A guest nested in a host's
-  // cavity shares the host's footprint, so its columns don't add.
+  // cavity shares the host's footprint, and silverware inside the fixed basket doesn't
+  // consume general bottom-rack floor space.
   const guests = new Set(pairs.map((p) => p.guestId));
   const cols = new Set<number>();
+  let bulkyCount = 0;
   for (const p of placed) {
+    if (p.archetype === "saucepan" || p.archetype === "skillet" || p.archetype === "bakingSheet") bulkyCount++;
     if (p.rack !== "bottom" || guests.has(p.itemId)) continue;
+    if (zoneOf(grid, p.itemId) === "silverwareBasket") continue;
     for (const c of grid.cellsOf(p.itemId)) cols.add(c[0] * grid.nz + c[2]);
   }
   const cellArea = grid.s * grid.s;
   const footprint = cols.size * cellArea;
-  const volume = Math.round(clamp(100 * (1 - (footprint - VOLUME_TARGET_CM2) / VOLUME_SPAN_CM2), 8, 98));
+  // Scale the target floor area fairly when a level has multiple bulky cookware items.
+  const targetCm2 = VOLUME_TARGET_CM2 + Math.max(0, bulkyCount - 1) * 160;
+  const volume = Math.round(clamp(100 * (1 - (footprint - targetCm2) / VOLUME_SPAN_CM2), 8, 98));
 
   // Zones
   const zoneNotes: string[] = [];
@@ -128,7 +134,8 @@ export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
     countedGuests.add(pr.guestId);
     nestedShell += pr.guestInside * grid.getEntry(pr.guestId)!.mask.shellCount;
   }
-  const nesting = totalShell === 0 ? 0 : Math.round(clamp((100 * nestedShell) / (0.1 * totalShell), 0, 100));
+  const nestingTarget = Math.min(0.1 * totalShell, 210);
+  const nesting = totalShell === 0 ? 0 : Math.round(clamp((100 * nestedShell) / Math.max(1, nestingTarget), 0, 100));
 
   const clearance = blockers.length ? 0 : 100;
   const dad = Math.round(

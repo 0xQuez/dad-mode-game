@@ -543,6 +543,12 @@ export function maskCells(arr: Int16Array): GridCoord[] {
   return out;
 }
 
+/** Row-major 3x3 rotation mapping canonical item frame to oriented mask frame. */
+export function getPoseMatrix(archetype: ItemArchetype, orientation: string = defaultOrientation(archetype)): M3 {
+  if (!isOrientation(archetype, orientation)) throw new Error(`Unknown orientation ${orientation} for ${archetype}`);
+  return transpose(poseFor(archetype, orientation).toCanonical);
+}
+
 export function clearMaskCache(): void {
   cache.clear();
 }

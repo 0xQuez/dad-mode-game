@@ -48,9 +48,11 @@ describe("levels", () => {
     });
   });
 
-  it("elegant solutions for levels 1, 3 and 4 reach the Dad-Approved rank", () => {
-    for (const i of [0, 2, 3]) {
-      expect(play(i, LEVELS[i].solutions.dadApproved).score.rank).toBe("Dad-Approved");
+  it("elegant solutions for all 5 levels reach the Dad-Approved rank (85+)", () => {
+    for (let i = 0; i < LEVELS.length; i++) {
+      const s = play(i, LEVELS[i].solutions.dadApproved).score;
+      expect(s.rank, LEVELS[i].name).toBe("Dad-Approved");
+      expect(s.dadScore, LEVELS[i].name).toBeGreaterThanOrEqual(85);
     }
   });
 

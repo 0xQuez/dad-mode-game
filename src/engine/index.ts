@@ -15,6 +15,7 @@ export {
   RAMEKIN,
   SILVERWARE,
   getMask,
+  getPoseMatrix,
   maskCells,
   defaultOrientation,
   isOrientation,
