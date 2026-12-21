@@ -1,0 +1,208 @@
+import type { ItemArchetype, NestedPair, Rank, ScoreBreakdown, ZoneId } from "./types";
+import { preferredZone } from "./dishwasher";
+import { NEST_MIN_CELLS, NEST_MIN_GUEST_FRACTION, VoxelGrid } from "./voxelGrid";
+
+/**
+ * Dad Score = 0.35·volume + 0.30·zone + 0.25·nesting + 0.10·clearance   (each 0–100)
+ * Multiplier = 1.0 + 2.0 · DadScore/100, so it runs from 1.0x to 3.0x.
+ * Weights and rank thresholds follow the approved mockup.
+ */
+export const WEIGHTS = { volume: 0.35, zone: 0.3, nesting: 0.25, clearance: 0.1 } as const;
+export const BASE_SCORE = 100;
+export const ZONE_MISMATCH_CREDIT = 0.35;
+
+/** Bottom-rack floor area (cm²) a perfectly packed load is compared against. */
+export const VOLUME_TARGET_CM2 = 300;
+export const VOLUME_SPAN_CM2 = 1000;
+
+export const RANKS: { min: number; rank: Rank }[] = [
+  { min: 85, rank: "Dad-Approved" },
+  { min: 65, rank: "Nicely Done" },
+  { min: 45, rank: "Respectable" },
+  { min: 0, rank: "It'll Do" },
+];
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+function label(grid: VoxelGrid, id: string): string {
+  const rec = grid.itemRecord(id);
+  return rec ? rec.archetype.replace(/([A-Z])/g, " $1").toLowerCase() : id;
+}
+
+function nameList(grid: VoxelGrid, ids: string[]): string {
+  const names = ids.map((id) => `the ${label(grid, id)} (${id})`);
+  if (names.length <= 1) return names.join("");
+  return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
+
+export function findNestedPairs(grid: VoxelGrid): NestedPair[] {
+  const placed = grid.getPlaced();
+  const pairs: NestedPair[] = [];
+  for (const host of placed) {
+    const hostEntry = grid.getEntry(host.itemId)!;
+    if (hostEntry.mask.cavityCount === 0) continue;
+    const cav = grid.cellsOf(host.itemId, "cavity");
+    const cavSet = new Set(cav.map((c) => grid.idx(c[0], c[1], c[2])));
+    for (const guest of placed) {
+      if (guest.itemId === host.itemId) continue;
+      const guestShell = grid.cellsOf(guest.itemId, "shell");
+      let inside = 0;
+      for (const c of guestShell) if (cavSet.has(grid.idx(c[0], c[1], c[2]))) inside++;
+      if (inside < NEST_MIN_CELLS) continue;
+      const guestInside = inside / Math.max(1, guestShell.length);
+      if (guestInside < NEST_MIN_GUEST_FRACTION) continue;
+      pairs.push({
+        hostId: host.itemId,
+        guestId: guest.itemId,
+        cavityFill: inside / Math.max(1, hostEntry.mask.cavityCount),
+        guestInside,
+      });
+    }
+  }
+  return pairs;
+}
+
+function zoneOf(grid: VoxelGrid, itemId: string): ZoneId {
+  const e = grid.getEntry(itemId)!;
+  if (e.placed.rack === "top") return "topRack";
+  if (e.placed.archetype === "silverware") {
+    const b = grid.container.basket;
+    const cells = grid.cellsOf(itemId);
+    const inside = cells.filter((c) => {
+      const [x0, x1] = grid.cellBounds(c[0], 0);
+      const [z0, z1] = grid.cellBounds(c[2], 2);
+      const cx = (x0 + x1) / 2;
+      const cz = (z0 + z1) / 2;
+      return cx >= b.minX && cx <= b.maxX && cz >= b.minZ && cz <= b.maxZ;
+    }).length;
+    if (inside >= cells.length * 0.75) return "silverwareBasket";
+  }
+  return "bottomRack";
+}
+
+export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
+  const placed = grid.getPlaced();
+  const unplaced = grid
+    .allItems()
+    .map((i) => i.itemId)
+    .filter((id) => !grid.getEntry(id));
+  const complete = unplaced.length === 0;
+  const blockers = grid.sprayBlockers();
+  const pairs = findNestedPairs(grid);
+
+  // Volume / footprint: bottom-rack floor columns used. A guest nested in a host's
+  // cavity shares the host's footprint, so its columns don't add.
+  const guests = new Set(pairs.map((p) => p.guestId));
+  const cols = new Set<number>();
+  for (const p of placed) {
+    if (p.rack !== "bottom" || guests.has(p.itemId)) continue;
+    for (const c of grid.cellsOf(p.itemId)) cols.add(c[0] * grid.nz + c[2]);
+  }
+  const cellArea = grid.s * grid.s;
+  const footprint = cols.size * cellArea;
+  const volume = Math.round(clamp(100 * (1 - (footprint - VOLUME_TARGET_CM2) / VOLUME_SPAN_CM2), 8, 98));
+
+  // Zones
+  const zoneNotes: string[] = [];
+  let zoneSum = 0;
+  let zoneN = 0;
+  for (const p of placed) {
+    const pref = preferredZone(grid.container, p.archetype);
+    if (!pref) continue;
+    zoneN++;
+    const actual = zoneOf(grid, p.itemId);
+    // Legal-but-not-preferred placement keeps partial credit (mockup: plates on the bottom score 35).
+    if (actual === pref) zoneSum += 1;
+    else zoneSum += ZONE_MISMATCH_CREDIT;
+    if (actual !== pref) zoneNotes.push(`The ${label(grid, p.itemId)} (${p.itemId}) is on the ${zoneName(actual)}, but ${zoneName(pref)} is where it belongs.`);
+  }
+  const zone = zoneN === 0 ? 100 : Math.round((100 * zoneSum) / zoneN);
+
+  // Nesting: how much of the placed load sits inside another item's enclosed cavity.
+  const totalShell = placed.reduce((s, p) => s + grid.getEntry(p.itemId)!.mask.shellCount, 0);
+  let nestedShell = 0;
+  const countedGuests = new Set<string>();
+  for (const pr of pairs) {
+    if (countedGuests.has(pr.guestId)) continue;
+    countedGuests.add(pr.guestId);
+    nestedShell += pr.guestInside * grid.getEntry(pr.guestId)!.mask.shellCount;
+  }
+  const nesting = totalShell === 0 ? 0 : Math.round(clamp((100 * nestedShell) / (0.1 * totalShell), 0, 100));
+
+  const clearance = blockers.length ? 0 : 100;
+  const dad = Math.round(
+    WEIGHTS.volume * volume + WEIGHTS.zone * zone + WEIGHTS.nesting * nesting + WEIGHTS.clearance * clearance,
+  );
+
+  const why: string[] = [];
+  let rank: Rank;
+  let washPassed: boolean;
+  let multiplier: number;
+  let tier: ScoreBreakdown["tier"];
+
+  if (!complete) {
+    rank = "Incomplete";
+    washPassed = false;
+    multiplier = 0;
+    tier = "fail";
+    why.push(`Not everything is loaded yet: ${nameList(grid, unplaced)} still in the sink.`);
+  } else if (blockers.length) {
+    rank = "Jammed";
+    washPassed = false;
+    multiplier = 0;
+    tier = "fail";
+    why.push(
+      `The spray wand jammed: ${nameList(grid, blockers)} reach${blockers.length === 1 ? "es" : ""} into the clearance the spinning wand needs between the racks. Flip it upside down, tip it on its side, or move it so nothing crosses the clearance ceiling.`,
+    );
+  } else {
+    washPassed = true;
+    multiplier = round1(1 + 2 * (dad / 100));
+    rank = RANKS.find((r) => dad >= r.min)!.rank;
+    tier = rank === "Dad-Approved" ? "dad-approved" : "passable";
+    why.push(
+      `Footprint: the load uses about ${Math.round(footprint)} cm² of the bottom rack (volume score ${volume}/100). Tipping bulky items on their side shrinks this.`,
+    );
+    if (zoneNotes.length) why.push(...zoneNotes.slice(0, 2));
+    else why.push("Zone choice: every item is where it belongs, keeping prime bottom-rack space for bulky items.");
+    if (pairs.length) {
+      for (const pr of pairs.slice(0, 2))
+        why.push(
+          `Hollow nesting: the ${label(grid, pr.guestId)} (${pr.guestId}) sits inside the enclosed cavity of the ${label(grid, pr.hostId)} (${pr.hostId}), so two items share one footprint.`,
+        );
+    } else {
+      why.push("Nesting: nothing is tucked inside another item's hollow cavity. A bowl under an upside-down saucepan would share its footprint.");
+    }
+    why.push("Spray wand: nothing crosses the clearance ceiling, so the wand spins freely.");
+  }
+  why.push(
+    "Perimeter check: every protruding part, like a handle, counts toward the item's bounds and must stay strictly inside the rack.",
+  );
+
+  const baseScore = complete ? BASE_SCORE : Math.round((BASE_SCORE * placed.length) / Math.max(1, grid.allItems().length));
+  return {
+    washPassed,
+    complete,
+    tier,
+    rank,
+    dadScore: washPassed ? dad : 0,
+    multiplier,
+    baseScore,
+    totalScore: washPassed ? Math.round(baseScore * multiplier) : 0,
+    components: { volume, zone, nesting, clearance },
+    bottomFootprintCm2: Math.round(footprint),
+    sprayWandBlocked: blockers.length > 0,
+    sprayWandBlockedBy: blockers,
+    nestedPairs: pairs,
+    unplaced,
+    why,
+  };
+}
+
+function zoneName(z: ZoneId): string {
+  if (z === "topRack") return "top rack";
+  if (z === "silverwareBasket") return "silverware basket";
+  return "bottom rack";
+}
+
+export type { ItemArchetype };
