@@ -99,7 +99,7 @@ function autoPickUp(
   const spot = findInitialSpot(load, itemId, archetype, defaultOrientation(archetype), rack);
   const pose = chooseAutoPose(load, itemId, archetype, rack, spot.x, spot.z);
   setActiveRack(rack);
-  return { itemId, archetype, orientation: pose.orientation, rack, x: spot.x, z: spot.z, wasPlaced: false, manualOrientation: false };
+  return { itemId, archetype, orientation: pose.orientation, rack, x: pose.x, z: pose.z, wasPlaced: false, manualOrientation: false };
 }
 
 /**
@@ -255,7 +255,7 @@ export function useGameState() {
         const cz = Math.round(Math.max(r.minZ, Math.min(r.maxZ, z)) * 4) / 4;
         if (cur.manualOrientation) return { ...cur, x: cx, z: cz };
         const pose = chooseAutoPose(load, cur.itemId, cur.archetype, cur.rack, cx, cz);
-        return { ...cur, x: cx, z: cz, orientation: pose.orientation };
+        return { ...cur, x: pose.x, z: pose.z, orientation: pose.orientation };
       });
     },
     [load],
@@ -284,7 +284,7 @@ export function useGameState() {
         const manual = sel.manualOrientation && !rackChanged;
         if (manual) return { ...sel, rack, x: cx, z: cz };
         const pose = chooseAutoPose(load, sel.itemId, sel.archetype, rack, cx, cz);
-        return { ...sel, rack, x: cx, z: cz, orientation: pose.orientation, manualOrientation: false };
+        return { ...sel, rack, x: pose.x, z: pose.z, orientation: pose.orientation, manualOrientation: false };
       });
       setActiveRack(rack);
     },
@@ -313,7 +313,7 @@ export function useGameState() {
         const nudged = keepOrNudge(load, next);
         next = { ...next, ...nudged };
         const pose = chooseAutoPose(load, next.itemId, next.archetype, target, next.x, next.z);
-        return { ...next, orientation: pose.orientation };
+        return { ...next, x: pose.x, z: pose.z, orientation: pose.orientation };
       });
       return target;
     });
