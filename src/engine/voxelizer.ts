@@ -37,8 +37,6 @@ export const SAUCEPAN = {
   handleLength: 13,
   handleWidth: 3.2,
   handleThickness: 1.8,
-  /** Mouth-up: the handle rises from the rim by this much (and jams the spray wand). */
-  mouthUpHandleRise: 18,
 } as const;
 
 export const SKILLET = {
@@ -247,13 +245,6 @@ export function rotateOrientationAxis(a: ItemArchetype, current: string, axis: A
   return matrixToOrientationId(rotateMatrix(cur, axis, dir));
 }
 
-/** True when a saucepan is oriented mouth-up (canonical +y points world -y), raising its handle. */
-export function isSaucepanMouthUp(a: ItemArchetype, orientation: string): boolean {
-  if (a !== "saucepan") return false;
-  const fwd = resolveOrientationMatrix(a, orientation);
-  return Boolean(fwd && fwd[4] === -1);
-}
-
 // Inside tests in the canonical frame. Each returns true if point p is in material.
 type Pred = (p: Vec3) => boolean;
 
@@ -436,24 +427,6 @@ function rasterize(a: ItemArchetype, o: string): VoxelMask {
 
   // Mouth-up saucepan: its handle rises straight up from the rim and reaches the
   // spray-wand clearance, rotated to whichever side canonical +z points in mask XZ.
-  const raised = a === "saucepan" && fwd[4] === -1;
-  const hDir = applyM3(fwd, [0, 0, 1]);
-  const raisedHandle = (m: Vec3): boolean => {
-    if (!raised) return false;
-    const rimTop = SAUCEPAN.height;
-    const attach = SAUCEPAN.radius - 0.5;
-    const hw = SAUCEPAN.handleWidth / 2;
-    const ht = SAUCEPAN.handleThickness / 2;
-    const along = m[0] * hDir[0] + m[2] * hDir[2];
-    const perp = m[0] * hDir[2] - m[2] * hDir[0];
-    return (
-      Math.abs(perp) <= hw &&
-      Math.abs(along - attach) <= ht &&
-      m[1] >= rimTop - 1.0 &&
-      m[1] <= rimTop + SAUCEPAN.mouthUpHandleRise
-    );
-  };
-
   const range = Math.ceil((2 * e + 4) / s) + 2;
   const shell: GridCoord[] = [];
   const cavity: GridCoord[] = [];
@@ -466,10 +439,6 @@ function rasterize(a: ItemArchetype, o: string): VoxelMask {
           for (const sy of SUB)
             for (const sz of SUB) {
               const m = cellPoint(i, j, k, sx, sy, sz);
-              if (raisedHandle(m)) {
-                hitSolid = true;
-                continue;
-              }
               const c = applyM3(inv, [m[0], m[1] - lift, m[2]]);
               if (shape.solid(c)) hitSolid = true;
               else if (shape.cavity(c)) hitCavity = true;

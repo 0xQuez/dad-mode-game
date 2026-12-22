@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ALL_24_ROTATIONS,
   IDENTITY_M3,
+  SAUCEPAN,
+  applyM3,
   Load,
   detM3,
   getMask,
@@ -86,24 +88,53 @@ describe("3-axis rotation group (24 orientations)", () => {
     }
   });
 
-  it("mouth-up saucepan rotated around Y still flags spray-wand clearance in all 4 yaw directions", () => {
-    let orient = rotateOrientationAxis("saucepan", "upsideDown", "x", 1);
-    orient = rotateOrientationAxis("saucepan", orient, "x", 1); // 180° -> mouth-up
-    // Offset slightly from the wall the handle points toward so the 24 cm reach stays inside the rack
-    const spots: [number, number][] = [
-      [-3, 3],
-      [-1, -1],
-      [-3, -6],
-      [-10, -2],
-    ];
-    for (let i = 0; i < 4; i++) {
-      const load = new Load([{ id: "pot", archetype: "saucepan" }]);
-      const [x, z] = spots[i];
-      const res = load.preview({ itemId: "pot", orientation: orient, rack: "bottom", x, z });
-      expect(res.ok, `yaw ${i} (${orient}): ${res.message}`).toBe(true);
-      expect(res.sprayWandBlocked).toBe(true);
-      orient = rotateOrientationAxis("saucepan", orient, "y", 1);
+  it("saucepan has handle voxels in exactly one direction across all 24 orientations", () => {
+    for (const { id } of ALL_24_ROTATIONS) {
+      const mask = getMask("saucepan", id);
+      const fwd = getPoseMatrix("saucepan", id);
+      const hDir = applyM3(fwd, [0, 0, 1]);
+      const upDir = applyM3(fwd, [0, 1, 0]);
+      // Body centre in mask cm: canonical (0, H/2, 0) rotated by fwd + pivot
+      const bodyCenter: [number, number, number] = [
+        mask.pivot[0] + upDir[0] * (SAUCEPAN.height / 2),
+        mask.pivot[1] + upDir[1] * (SAUCEPAN.height / 2),
+        mask.pivot[2] + upDir[2] * (SAUCEPAN.height / 2),
+      ];
+      let handleVoxels = 0;
+      for (let i = 0; i < mask.shellCount; i++) {
+        const vx = mask.shell[i * 3] * 1.25;
+        const vy = (mask.shell[i * 3 + 1] + 0.5) * 1.25;
+        const vz = mask.shell[i * 3 + 2] * 1.25;
+        const dx = vx - bodyCenter[0];
+        const dy = vy - bodyCenter[1];
+        const dz = vz - bodyCenter[2];
+        const along = dx * hDir[0] + dy * hDir[1] + dz * hDir[2];
+        const radialSq = dx * dx + dy * dy + dz * dz;
+        // Any voxel outside the cylindrical pan body (+ small raster margin) must extend strictly along +hDir
+        if (radialSq > (SAUCEPAN.radius + 2.2) ** 2) {
+          handleVoxels++;
+          expect(along, `orientation ${id}: stray voxel outside body not along handle dir`).toBeGreaterThan(SAUCEPAN.radius - 1);
+          const perpSq = radialSq - along * along;
+          expect(Math.sqrt(Math.max(0, perpSq)), `orientation ${id}: stray voxel perpendicular to handle`).toBeLessThan(SAUCEPAN.height + 1);
+        }
+      }
+      expect(handleVoxels, `orientation ${id} should have handle voxels`).toBeGreaterThan(5);
     }
+  });
+
+  it("mouth-up saucepan with handle front has no phantom vertical handle and clears the spray wand", () => {
+    // Flip upsideDown 180° around X -> mouthUp (handle back), then 180° around Y -> mouthUp, handle front
+    let orient = rotateOrientationAxis("saucepan", "upsideDown", "x", 1);
+    orient = rotateOrientationAxis("saucepan", orient, "x", 1);
+    orient = rotateOrientationAxis("saucepan", orient, "y", 1);
+    orient = rotateOrientationAxis("saucepan", orient, "y", 1);
+    const load = new Load([{ id: "pot", archetype: "saucepan" }]);
+    const res = load.preview({ itemId: "pot", orientation: orient, rack: "bottom", x: -3, z: -6 });
+    expect(res.ok, res.message).toBe(true);
+    expect(res.sprayWandBlocked).toBe(false);
+    // Total height of mouth-up saucepan must match SAUCEPAN.height (no raised phantom handle)
+    const mask = getMask("saucepan", orient);
+    expect(mask.sizeCm[1]).toBeLessThanOrEqual(SAUCEPAN.height + 2.5);
   });
 
   it("rejects malformed or left-handed orientation strings", () => {

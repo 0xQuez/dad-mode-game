@@ -22,7 +22,7 @@ export const SCENARIOS = {
   wall: [p("pot", "sideLeft", -20, -6), p("bowl", "upsideDown", -2, 12), p("p1", "upright", 6, -17), p("p2", "upright", 6, -11)],
   top: [p("pot", "sideLeft", -20, -6), p("bowl", "upsideDown", -2, 12), p("p1", "upright", -14, -5, "top"), p("p2", "upright", -14, 1, "top")],
   nest: [p("pot", "upsideDown", -6, -2), p("bowl", "upsideDown", -6, -2), p("p1", "upright", -14, -5, "top"), p("p2", "upright", -14, 1, "top")],
-  blocked: [p("pot", "mouthUp", -3, 3), p("bowl", "upsideDown", -14, 14), p("p1", "upright", -14, -5, "top"), p("p2", "upright", -14, 1, "top")],
+  blocked: [p("pot", "upsideDown", -3, -3), p("p1", "upright", -3, -3), p("bowl", "upsideDown", -14, 14), p("p2", "upright", -14, 1, "top")],
 };
 
 function play(ps: PlacementRequest[]) {
@@ -76,19 +76,19 @@ describe("approved mockup scenarios", () => {
     expect(top.totalScore).toBeLessThan(nest.totalScore);
   });
 
-  it("5. Spray-Wand Blocked: placement allowed and flagged, wash jams with a Why? naming the pot", () => {
-    const pot = blockedRun.results[0];
-    expect(pot.ok).toBe(true);
-    expect(pot.sprayWandBlocked).toBe(true);
-    expect(pot.sprayWandBlockedBy).toEqual(["pot"]);
+  it("5. Spray-Wand Blocked: placement allowed and flagged, wash jams with a Why? naming the blocker", () => {
+    const blocker = blockedRun.results[1];
+    expect(blocker.ok).toBe(true);
+    expect(blocker.sprayWandBlocked).toBe(true);
+    expect(blocker.sprayWandBlockedBy).toEqual(["p1"]);
     expect(blocked.washPassed).toBe(false);
     expect(blocked.rank).toBe("Jammed");
     expect(blocked.sprayWandBlocked).toBe(true);
-    expect(blocked.sprayWandBlockedBy).toEqual(["pot"]);
+    expect(blocked.sprayWandBlockedBy).toEqual(["p1"]);
     expect(blocked.multiplier).toBe(0);
     expect(blocked.totalScore).toBe(0);
     expect(blocked.why[0]).toMatch(/spray wand jammed/i);
-    expect(blocked.why[0]).toContain("pot");
+    expect(blocked.why[0]).toContain("p1");
   });
 
   it("multipliers stay within 1.0x–3.0x for passing loads", () => {

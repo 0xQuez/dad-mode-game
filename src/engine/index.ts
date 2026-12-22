@@ -40,7 +40,6 @@ export {
   getPoseMatrix,
   resolveOrientationMatrix,
   rotateOrientationAxis,
-  isSaucepanMouthUp,
   maskCells,
   defaultOrientation,
   isOrientation,

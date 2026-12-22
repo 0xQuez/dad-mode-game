@@ -85,15 +85,19 @@ describe("strict rack perimeter (handles count)", () => {
 });
 
 describe("spray-wand clearance is a soft warning", () => {
-  it("allows placing a mouth-up saucepan and flags it", () => {
-    const load = new Load([{ id: "pot", archetype: "saucepan" }]);
-    const ghost = load.preview({ itemId: "pot", orientation: "mouthUp", rack: "bottom", x: -3, z: 3 });
+  it("allows placing a tall stack that reaches the spray wand and flags it", () => {
+    const load = new Load([
+      { id: "pot", archetype: "saucepan" },
+      { id: "p1", archetype: "dinnerPlate" },
+    ]);
+    expect(load.place({ itemId: "pot", orientation: "upsideDown", rack: "bottom", x: -3, z: -3 }).ok).toBe(true);
+    const ghost = load.preview({ itemId: "p1", orientation: "upright", rack: "bottom", x: -3, z: -3 });
     expect(ghost.ok).toBe(true);
     expect(ghost.sprayWandBlocked).toBe(true);
-    expect(load.placed()).toHaveLength(0); // preview does not commit
-    const r = load.place({ itemId: "pot", orientation: "mouthUp", rack: "bottom", x: -3, z: 3 });
+    expect(load.placed()).toHaveLength(1); // preview does not commit
+    const r = load.place({ itemId: "p1", orientation: "upright", rack: "bottom", x: -3, z: -3 });
     expect(r.ok).toBe(true);
-    expect(load.placed()[0].sprayWandBlocked).toBe(true);
+    expect(load.placed().find((x) => x.itemId === "p1")!.sprayWandBlocked).toBe(true);
   });
 
   it("does not flag the same saucepan upside down", () => {

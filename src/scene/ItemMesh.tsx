@@ -14,10 +14,8 @@ import {
   SMALL_PLATE,
   TALL_GLASS,
   VOXEL_CM,
-  applyM3,
   getMask,
   getPoseMatrix,
-  isSaucepanMouthUp,
   type GridCoord,
   type ItemArchetype,
   type Vec3,
@@ -438,23 +436,7 @@ export function ItemMesh({
     }
   });
 
-  const isMouthUpSaucepan = isSaucepanMouthUp(archetype, orientation);
   const mask = useMemo(() => getMask(archetype, orientation), [archetype, orientation]);
-  const raisedHandlePos = useMemo<Vec3>(() => {
-    const m = getPoseMatrix(archetype, orientation);
-    const dir = applyM3(m, [0, 0, 1]);
-    const attach = SAUCEPAN.radius - 0.5;
-    return [
-      dir[0] * attach,
-      -mask.pivot[1] + SAUCEPAN.height + SAUCEPAN.mouthUpHandleRise / 2 - 0.5,
-      dir[2] * attach,
-    ];
-  }, [archetype, orientation, mask.pivot]);
-  const raisedHandleRotY = useMemo(() => {
-    const m = getPoseMatrix(archetype, orientation);
-    const dir = applyM3(m, [0, 0, 1]);
-    return Math.abs(dir[0]) > 0.5 ? Math.PI / 2 : 0;
-  }, [archetype, orientation]);
   const gizmoCenter = useMemo<Vec3>(
     () => [
       mask.centerCm[0] - mask.pivot[0],
@@ -484,17 +466,6 @@ export function ItemMesh({
         <group ref={rotRef}>
           <CanonicalDish archetype={archetype} mode={mode} sprayBlocked={sprayBlocked} />
         </group>
-
-        {isMouthUpSaucepan && (
-          <mesh position={raisedHandlePos} rotation={[0, raisedHandleRotY, 0]} castShadow>
-            <boxGeometry
-              args={[SAUCEPAN.handleWidth, SAUCEPAN.mouthUpHandleRise + 1, SAUCEPAN.handleThickness]}
-            />
-            <meshStandardMaterial
-              {...materialProps(mode, "#1e293b", 0.15, 0.65, sprayBlocked || mode === "ghostWarn")}
-            />
-          </mesh>
-        )}
 
         {/* 3-axis center gizmo shown on the active ghost so X/Y/Z turns are immediately clear */}
         {mode !== "placed" && selected && (
