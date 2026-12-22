@@ -60,4 +60,32 @@ describe("size-aware zone scoring", () => {
     expect(s.components.zone).toBeLessThan(100);
     expect(s.why.join(" ")).toMatch(/cookware belongs on the bottom rack/);
   });
+
+  it("small plate on the bottom rack gives a sensible Why? explanation", () => {
+    const load = Load.forLevel(LEVELS[0]);
+    const rs = load.applyAll([
+      p("pot", "upsideDown", -10, -8),
+      p("bowl", "upsideDown", 12, -9, "top"),
+      p("s1", "flat", -10, 12, "bottom"),
+      p("s2", "upright", -14, -5, "top"),
+    ]);
+    for (const r of rs) expect(r.ok, `${r.itemId}: ${r.message}`).toBe(true);
+    const s = load.startWash();
+    expect(s.components.zone).toBeLessThan(100);
+    expect(s.why.join(" ")).toMatch(/plates belong in the top-rack slots/i);
+    expect(s.why.join(" ")).not.toMatch(/large small plate/i);
+  });
+
+  it("Levels 2-5 still define sensible acceptable zones for every item", () => {
+    for (const lvl of LEVELS.slice(1)) {
+      const grid = Load.forLevel(lvl).grid;
+      for (const it of lvl.items) {
+        const zones = acceptableZones(grid, it.archetype);
+        expect(zones.length).toBeGreaterThan(0);
+        if (it.archetype === "saucepan" || it.archetype === "skillet" || it.archetype === "bakingSheet") {
+          expect(zones).toEqual(["bottomRack"]);
+        }
+      }
+    }
+  });
 });

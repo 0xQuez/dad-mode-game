@@ -204,7 +204,9 @@ export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
           ? ""
           : COOKWARE.includes(p.archetype)
             ? ", because cookware belongs on the bottom rack where the heavy cleaning happens"
-            : `, because a large ${label(grid, p.itemId)} (${Math.round(dishSpanCm(p.archetype))} cm across) needs that space`;
+            : okZones.includes("topRack")
+              ? ", because plates belong in the top-rack slots, saving bottom-rack space for cookware and bulky dishes"
+              : `, because a large ${label(grid, p.itemId)} (${Math.round(dishSpanCm(p.archetype))} cm across) belongs on the bottom rack`;
       zoneNotes.push(`The ${label(grid, p.itemId)} (${p.itemId}) is on the ${zoneName(actual)}, but ${where} is where it belongs${why}.`);
     }
   }
