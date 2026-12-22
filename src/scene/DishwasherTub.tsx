@@ -347,14 +347,14 @@ export function DishwasherTub({
       )}
 
       {/* Animated Bottom Rack Group */}
-      <group ref={bottomRef}>
+      <group ref={bottomRef} name="rack-bottom">
         <WireRack rackId="bottom" active={!isClosedForWash && activeRack === "bottom"} prongWarn={Boolean(prongWarn && activeRack === "bottom")} />
         <SilverwareBasket warn={basketWarn} />
         {bottomChildren}
       </group>
 
       {/* Animated Top Rack Group */}
-      <group ref={topRef}>
+      <group ref={topRef} name="rack-top">
         <WireRack rackId="top" active={!isClosedForWash && activeRack === "top"} prongWarn={Boolean(prongWarn && activeRack === "top")} />
         {topChildren}
       </group>

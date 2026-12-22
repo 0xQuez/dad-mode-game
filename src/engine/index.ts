@@ -47,6 +47,6 @@ export {
   clearMaskCache,
 } from "./voxelizer";
 export { VoxelGrid, CELL_EMPTY, CELL_WALL, NEST_MIN_CELLS, NEST_MIN_GUEST_FRACTION } from "./voxelGrid";
-export { scoreLoad, findNestedPairs, WEIGHTS, RANKS, BASE_SCORE, loadDensity, crowdingFactor, effectiveWeights } from "./scoring";
+export { scoreLoad, findNestedPairs, WEIGHTS, RANKS, BASE_SCORE, loadDensity, crowdingFactor, effectiveWeights, acceptableZones, dishSpanCm, isSmallDish, SMALL_DISH_MAX_CM } from "./scoring";
 export { Load } from "./game";
 export { LEVELS, getLevel } from "./levels";

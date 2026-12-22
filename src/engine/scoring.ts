@@ -1,5 +1,6 @@
 import type { ItemArchetype, NestedPair, Rank, ScoreBreakdown, ZoneId } from "./types";
 import { preferredZone } from "./dishwasher";
+
 import { defaultOrientation, getMask } from "./voxelizer";
 import { NEST_MIN_CELLS, NEST_MIN_GUEST_FRACTION, VoxelGrid } from "./voxelGrid";
 
@@ -123,6 +124,40 @@ function zoneOf(grid: VoxelGrid, itemId: string): ZoneId {
   return "bottomRack";
 }
 
+/**
+ * Size-aware rack choice. Instead of judging by dish type alone, the right rack
+ * depends on what the dish is AND how big it is:
+ *  - Cookware (saucepans, skillets, baking sheets) always belongs on the bottom rack,
+ *    whatever its size: the bottom does the heavy cleaning.
+ *  - Silverware belongs in the basket.
+ *  - Everything else follows size. A dish whose largest horizontal span is at most
+ *    SMALL_DISH_MAX_CM (small/cereal bowls, cups, glasses, ramekins, small plates) is
+ *    fine on either rack, except small plates, which keep today's preference for the
+ *    top rack (bottom is allowed but earns partial credit). Larger dishes that are not cookware (dinner plates, big
+ *    salad bowls) keep the rack their type prefers today (dinner plates: top rack).
+ */
+export const SMALL_DISH_MAX_CM = 18;
+const COOKWARE: readonly ItemArchetype[] = ["saucepan", "skillet", "bakingSheet"];
+
+/** Largest horizontal span (cm) of the archetype in its default pose. */
+export function dishSpanCm(archetype: ItemArchetype): number {
+  const m = getMask(archetype, defaultOrientation(archetype));
+  return Math.max(m.sizeCm[0], m.sizeCm[2]);
+}
+
+export function isSmallDish(archetype: ItemArchetype): boolean {
+  return dishSpanCm(archetype) <= SMALL_DISH_MAX_CM;
+}
+
+/** Racks/zones that earn full zone credit for this archetype. */
+export function acceptableZones(grid: VoxelGrid, archetype: ItemArchetype): ZoneId[] {
+  if (archetype === "silverware") return ["silverwareBasket"];
+  if (COOKWARE.includes(archetype)) return ["bottomRack"];
+  if (isSmallDish(archetype) && archetype !== "smallPlate") return ["bottomRack", "topRack"];
+  const pref = preferredZone(grid.container, archetype);
+  return pref ? [pref] : ["bottomRack", "topRack"];
+}
+
 export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
   const placed = grid.getPlaced();
   const unplaced = grid
@@ -151,19 +186,27 @@ export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
   const targetCm2 = VOLUME_TARGET_CM2 + Math.max(0, bulkyCount - 1) * 160;
   const volume = Math.round(clamp(100 * (1 - (footprint - targetCm2) / VOLUME_SPAN_CM2), 8, 98));
 
-  // Zones
+  // Zones (size-aware: see acceptableZones)
   const zoneNotes: string[] = [];
   let zoneSum = 0;
   let zoneN = 0;
   for (const p of placed) {
-    const pref = preferredZone(grid.container, p.archetype);
-    if (!pref) continue;
+    const okZones = acceptableZones(grid, p.archetype);
     zoneN++;
     const actual = zoneOf(grid, p.itemId);
     // Legal-but-not-preferred placement keeps partial credit (mockup: plates on the bottom score 35).
-    if (actual === pref) zoneSum += 1;
+    if (okZones.includes(actual)) zoneSum += 1;
     else zoneSum += ZONE_MISMATCH_CREDIT;
-    if (actual !== pref) zoneNotes.push(`The ${label(grid, p.itemId)} (${p.itemId}) is on the ${zoneName(actual)}, but ${zoneName(pref)} is where it belongs.`);
+    if (!okZones.includes(actual)) {
+      const where = okZones.length === 1 ? `the ${zoneName(okZones[0])}` : okZones.map(zoneName).join(" or ");
+      const why =
+        p.archetype === "silverware"
+          ? ""
+          : COOKWARE.includes(p.archetype)
+            ? ", because cookware belongs on the bottom rack where the heavy cleaning happens"
+            : `, because a large ${label(grid, p.itemId)} (${Math.round(dishSpanCm(p.archetype))} cm across) needs that space`;
+      zoneNotes.push(`The ${label(grid, p.itemId)} (${p.itemId}) is on the ${zoneName(actual)}, but ${where} is where it belongs${why}.`);
+    }
   }
   const zone = zoneN === 0 ? 100 : Math.round((100 * zoneSum) / zoneN);
 
@@ -219,7 +262,10 @@ export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
       );
     }
     if (zoneNotes.length) why.push(...zoneNotes.slice(0, 2));
-    else why.push("Zone choice: every item is where it belongs, keeping prime bottom-rack space for bulky items.");
+    else
+      why.push(
+        "Zone choice: every item is on a rack that suits its size and type. Cookware goes on the bottom rack for the heavy cleaning; small dishes like small bowls and cups are fine on either rack, and plates go on the top rack.",
+      );
     if (pairs.length) {
       for (const pr of pairs.slice(0, 2))
         why.push(
