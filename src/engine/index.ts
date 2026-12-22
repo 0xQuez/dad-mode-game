@@ -51,3 +51,4 @@ export { scoreLoad, findNestedPairs, WEIGHTS, RANKS, BASE_SCORE, loadDensity, cr
 export { Load } from "./game";
 export { naturalOrientations, chooseAutoPose, BOWL_EDGE_FRONT, FRONT_SNAP_CM, type AutoPose } from "./autoOrient";
 export { LEVELS, getLevel } from "./levels";
+export { poseCycleFor, nextCyclePoses, samePoseShape } from "./poseCycle";

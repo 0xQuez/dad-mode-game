@@ -5,6 +5,7 @@ import {
   Load,
   chooseAutoPose,
   defaultOrientation,
+  nextCyclePoses,
   type Axis,
   type ItemArchetype,
   type LevelSpec,
@@ -45,8 +46,14 @@ export interface ActiveSelection {
   x: number;
   z: number;
   wasPlaced: boolean;
-  /** True once the player used X/Y/Z: auto-orientation stops overriding until the rack changes. */
+  /** True once the player used Rotate or X/Y/Z: auto-orientation stops overriding until the rack changes. */
   manualOrientation?: boolean;
+  /**
+   * Net quarter turns around the vertical Y axis made with Fine-tune since the
+   * last Rotate or auto-pose. Lets Rotate undo a spin that changed nothing
+   * visible (a face-down bowl spun 90°) instead of treating it as a new pose.
+   */
+  fineSpin?: number;
 }
 
 export interface PlacedVisual {
@@ -134,6 +141,37 @@ function keepOrNudge(
   }
   const pick = best ?? bestBlocked;
   return pick ? { x: pick.x, z: pick.z } : { x: sel.x, z: sel.z };
+}
+
+/**
+ * Turn the selected dish to the next pose in its Rotate cycle (see
+ * engine/poseCycle.ts). Takes the first candidate pose that fits somewhere on
+ * the current rack, keeping the current spot if possible or sliding to the
+ * nearest fitting spot (keepOrNudge). If no candidate fits anywhere, takes the
+ * plain next pose so the red ghost explains why.
+ */
+export function cyclePoseSelection(load: Load, cur: ActiveSelection, dir: TurnDir): ActiveSelection {
+  const fits = (sel: ActiveSelection) =>
+    load.preview({ itemId: sel.itemId, orientation: sel.orientation, rack: sel.rack, x: sel.x, z: sel.z }).ok;
+  const candidates = nextCyclePoses(cur.archetype, cur.rack, cur.orientation, dir, cur.fineSpin ?? 0);
+  let chosen: ActiveSelection | null = null;
+  for (const orientation of candidates) {
+    const next: ActiveSelection = { ...cur, orientation, manualOrientation: true, fineSpin: 0 };
+    if (fits(next)) {
+      chosen = next;
+      break;
+    }
+    const nudged = { ...next, ...keepOrNudge(load, next) };
+    if (fits(nudged)) {
+      chosen = nudged;
+      break;
+    }
+  }
+  if (!chosen) {
+    const next: ActiveSelection = { ...cur, orientation: candidates[0] ?? cur.orientation, manualOrientation: true, fineSpin: 0 };
+    chosen = { ...next, ...keepOrNudge(load, next) };
+  }
+  return chosen;
 }
 
 export function useGameState() {
@@ -255,7 +293,7 @@ export function useGameState() {
         const cz = Math.round(Math.max(r.minZ, Math.min(r.maxZ, z)) * 4) / 4;
         if (cur.manualOrientation) return { ...cur, x: cx, z: cz };
         const pose = chooseAutoPose(load, cur.itemId, cur.archetype, cur.rack, cx, cz);
-        return { ...cur, x: pose.x, z: pose.z, orientation: pose.orientation };
+        return { ...cur, x: pose.x, z: pose.z, orientation: pose.orientation, fineSpin: 0 };
       });
     },
     [load],
@@ -284,7 +322,7 @@ export function useGameState() {
         const manual = sel.manualOrientation && !rackChanged;
         if (manual) return { ...sel, rack, x: cx, z: cz };
         const pose = chooseAutoPose(load, sel.itemId, sel.archetype, rack, cx, cz);
-        return { ...sel, rack, x: pose.x, z: pose.z, orientation: pose.orientation, manualOrientation: false };
+        return { ...sel, rack, x: pose.x, z: pose.z, orientation: pose.orientation, manualOrientation: false, fineSpin: 0 };
       });
       setActiveRack(rack);
     },
@@ -296,8 +334,20 @@ export function useGameState() {
       setSelection((cur) => {
         if (!cur) return null;
         playClick();
-        const next = { ...cur, manualOrientation: true, orientation: rotateOnAxis(cur.archetype, cur.orientation, axis, dir) };
+        const spin = axis === "y" ? (cur.fineSpin ?? 0) + dir : 0;
+        const next = { ...cur, manualOrientation: true, fineSpin: spin, orientation: rotateOnAxis(cur.archetype, cur.orientation, axis, dir) };
         return { ...next, ...keepOrNudge(load, next) };
+      });
+    },
+    [load],
+  );
+
+  const cyclePose = useCallback(
+    (dir: TurnDir = 1) => {
+      setSelection((cur) => {
+        if (!cur) return null;
+        playClick();
+        return cyclePoseSelection(load, cur, dir);
       });
     },
     [load],
@@ -474,6 +524,7 @@ export function useGameState() {
     moveGhost,
     hoverGhostAt,
     rotateAxis,
+    cyclePose,
     switchRack,
     confirmPlace,
     removeSelected,
