@@ -110,8 +110,8 @@ describe("solid collisions stay hard blocks", () => {
       { id: "a", archetype: "dinnerPlate" },
       { id: "b", archetype: "dinnerPlate" },
     ]);
-    expect(load.place({ itemId: "a", orientation: "upright", rack: "top", x: -3, z: -4 }).ok).toBe(true);
-    const r = load.place({ itemId: "b", orientation: "upright", rack: "top", x: -3, z: -4 });
+    expect(load.place({ itemId: "a", orientation: "upright", rack: "top", x: -14, z: -5 }).ok).toBe(true);
+    const r = load.place({ itemId: "b", orientation: "upright", rack: "top", x: -14, z: -5 });
     // stacking a plate on a plate is impossible here only if no room above; either way no overlap
     if (r.ok) {
       const a = new Set(load.grid.cellsOf("a").map((c) => c.join(",")));

@@ -406,3 +406,64 @@
   .btn-primary { flex: 1; text-align: center; }
   .stage-hint { font-size: 11px; left: 8px; bottom: 6px; }
 }
+/* 3-Axis Rotation Controls */
+.axis-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.axis-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #131f36;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 2px;
+  gap: 2px;
+}
+.axis-pill.axis-x { border-color: rgba(248, 113, 113, 0.45); }
+.axis-pill.axis-y { border-color: rgba(74, 222, 128, 0.45); }
+.axis-pill.axis-z { border-color: rgba(96, 165, 250, 0.45); }
+.axis-step {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #1e293b;
+  color: #f1f5f9;
+  font-size: 16px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.axis-step:hover { background: #334155; }
+.axis-step:active { transform: scale(0.95); }
+.axis-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+.axis-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.axis-x .axis-dot { background: #f87171; }
+.axis-y .axis-dot { background: #4ade80; }
+.axis-z .axis-dot { background: #60a5fa; }
+.axis-sub {
+  font-size: 10px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+@media (max-width: 480px) {
+  .axis-sub { display: none; }
+  .axis-step { width: 32px; height: 32px; }
+}

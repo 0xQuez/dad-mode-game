@@ -3,6 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import {
   DISHWASHER,
   getMask,
+  isSaucepanMouthUp,
   type PlacementResult,
   type RackId,
   type Vec3,
@@ -92,7 +93,7 @@ export function DishwasherScene({
   const showSubtleClearance = Boolean(
     selection &&
       selection.rack === "bottom" &&
-      (selection.orientation === "mouthUp" ||
+      (isSaucepanMouthUp(selection.archetype, selection.orientation) ||
         getMask(selection.archetype, selection.orientation).sizeCm[1] >= 18),
   );
 
@@ -125,6 +126,7 @@ export function DishwasherScene({
           washPhase={washPhase}
           anySprayBlocked={anySprayBlocked}
           showSubtleClearance={showSubtleClearance}
+          prongWarn={ghostPreview?.reason === "prongCollision"}
           bottomChildren={
             <>
               {renderPlacedOnRack("bottom")}

@@ -18,11 +18,11 @@ const p = (itemId: string, orientation: string, x: number, z: number, rack: Rack
 });
 
 export const SCENARIOS = {
-  flat: [p("pot", "upsideDown", -8, -6), p("bowl", "upsideDown", -12, 14), p("p1", "upright", 8, 6), p("p2", "upright", 8, 10)],
-  wall: [p("pot", "sideLeft", -20, -6), p("bowl", "upsideDown", 2, 12), p("p1", "upright", 2, -12), p("p2", "upright", 2, -8)],
-  top: [p("pot", "sideLeft", -20, -6), p("bowl", "upsideDown", 2, 12), p("p1", "upright", -3, -4, "top"), p("p2", "upright", -3, 0, "top")],
-  nest: [p("pot", "upsideDown", -6, -2), p("bowl", "upsideDown", -6, -2), p("p1", "upright", -3, -4, "top"), p("p2", "upright", -3, 0, "top")],
-  blocked: [p("pot", "mouthUp", -3, 3), p("bowl", "upsideDown", 12, 14), p("p1", "upright", -3, -4, "top"), p("p2", "upright", -3, 0, "top")],
+  flat: [p("pot", "upsideDown", -8, -6), p("bowl", "upsideDown", -12, 14), p("p1", "upright", 6, 7), p("p2", "upright", 6, 13)],
+  wall: [p("pot", "sideLeft", -20, -6), p("bowl", "upsideDown", -2, 12), p("p1", "upright", 6, -17), p("p2", "upright", 6, -11)],
+  top: [p("pot", "sideLeft", -20, -6), p("bowl", "upsideDown", -2, 12), p("p1", "upright", -14, -5, "top"), p("p2", "upright", -14, 1, "top")],
+  nest: [p("pot", "upsideDown", -6, -2), p("bowl", "upsideDown", -6, -2), p("p1", "upright", -14, -5, "top"), p("p2", "upright", -14, 1, "top")],
+  blocked: [p("pot", "mouthUp", -3, 3), p("bowl", "upsideDown", -14, 14), p("p1", "upright", -14, -5, "top"), p("p2", "upright", -14, 1, "top")],
 };
 
 function play(ps: PlacementRequest[]) {

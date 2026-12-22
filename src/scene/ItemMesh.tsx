@@ -14,8 +14,10 @@ import {
   SMALL_PLATE,
   TALL_GLASS,
   VOXEL_CM,
+  applyM3,
   getMask,
   getPoseMatrix,
+  isSaucepanMouthUp,
   type GridCoord,
   type ItemArchetype,
   type Vec3,
@@ -436,8 +438,35 @@ export function ItemMesh({
     }
   });
 
-  const isMouthUpSaucepan = archetype === "saucepan" && orientation === "mouthUp";
+  const isMouthUpSaucepan = isSaucepanMouthUp(archetype, orientation);
   const mask = useMemo(() => getMask(archetype, orientation), [archetype, orientation]);
+  const raisedHandlePos = useMemo<Vec3>(() => {
+    const m = getPoseMatrix(archetype, orientation);
+    const dir = applyM3(m, [0, 0, 1]);
+    const attach = SAUCEPAN.radius - 0.5;
+    return [
+      dir[0] * attach,
+      -mask.pivot[1] + SAUCEPAN.height + SAUCEPAN.mouthUpHandleRise / 2 - 0.5,
+      dir[2] * attach,
+    ];
+  }, [archetype, orientation, mask.pivot]);
+  const raisedHandleRotY = useMemo(() => {
+    const m = getPoseMatrix(archetype, orientation);
+    const dir = applyM3(m, [0, 0, 1]);
+    return Math.abs(dir[0]) > 0.5 ? Math.PI / 2 : 0;
+  }, [archetype, orientation]);
+  const gizmoCenter = useMemo<Vec3>(
+    () => [
+      mask.centerCm[0] - mask.pivot[0],
+      mask.centerCm[1] - mask.pivot[1],
+      mask.centerCm[2] - mask.pivot[2],
+    ],
+    [mask.centerCm, mask.pivot],
+  );
+  const gizmoLen = useMemo(
+    () => Math.max(7, Math.min(13, Math.max(mask.sizeCm[0], mask.sizeCm[1], mask.sizeCm[2]) * 0.55 + 3)),
+    [mask.sizeCm],
+  );
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     if (mode !== "placed" || !onSelect) return;
@@ -457,14 +486,7 @@ export function ItemMesh({
         </group>
 
         {isMouthUpSaucepan && (
-          <mesh
-            position={[
-              0,
-              -mask.pivot[1] + SAUCEPAN.height + SAUCEPAN.mouthUpHandleRise / 2 - 0.5,
-              -(SAUCEPAN.radius - 0.5),
-            ]}
-            castShadow
-          >
+          <mesh position={raisedHandlePos} rotation={[0, raisedHandleRotY, 0]} castShadow>
             <boxGeometry
               args={[SAUCEPAN.handleWidth, SAUCEPAN.mouthUpHandleRise + 1, SAUCEPAN.handleThickness]}
             />
@@ -472,6 +494,43 @@ export function ItemMesh({
               {...materialProps(mode, "#1e293b", 0.15, 0.65, sprayBlocked || mode === "ghostWarn")}
             />
           </mesh>
+        )}
+
+        {/* 3-axis center gizmo shown on the active ghost so X/Y/Z turns are immediately clear */}
+        {mode !== "placed" && selected && (
+          <group position={gizmoCenter}>
+            <mesh raycast={() => null}>
+              <sphereGeometry args={[0.55, 12, 12]} />
+              <meshBasicMaterial color="#f8fafc" depthTest={false} />
+            </mesh>
+            {/* X axis (Red) */}
+            <mesh rotation={[0, 0, -Math.PI / 2]} raycast={() => null}>
+              <cylinderGeometry args={[0.14, 0.14, gizmoLen * 2, 8]} />
+              <meshBasicMaterial color="#f87171" transparent opacity={0.9} depthTest={false} />
+            </mesh>
+            <mesh position={[gizmoLen, 0, 0]} rotation={[0, 0, -Math.PI / 2]} raycast={() => null}>
+              <coneGeometry args={[0.5, 1.3, 10]} />
+              <meshBasicMaterial color="#ef4444" depthTest={false} />
+            </mesh>
+            {/* Y axis (Green) */}
+            <mesh raycast={() => null}>
+              <cylinderGeometry args={[0.14, 0.14, gizmoLen * 2, 8]} />
+              <meshBasicMaterial color="#4ade80" transparent opacity={0.9} depthTest={false} />
+            </mesh>
+            <mesh position={[0, gizmoLen, 0]} raycast={() => null}>
+              <coneGeometry args={[0.5, 1.3, 10]} />
+              <meshBasicMaterial color="#22c55e" depthTest={false} />
+            </mesh>
+            {/* Z axis (Blue) */}
+            <mesh rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+              <cylinderGeometry args={[0.14, 0.14, gizmoLen * 2, 8]} />
+              <meshBasicMaterial color="#60a5fa" transparent opacity={0.9} depthTest={false} />
+            </mesh>
+            <mesh position={[0, 0, gizmoLen]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+              <coneGeometry args={[0.5, 1.3, 10]} />
+              <meshBasicMaterial color="#3b82f6" depthTest={false} />
+            </mesh>
+          </group>
         )}
       </group>
 

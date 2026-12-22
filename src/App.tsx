@@ -22,12 +22,28 @@ export default function App() {
       }
       if (g.levelDrawerOpen || g.washResult) return;
       if (g.selection) {
-        if (e.key === "r" || e.key === "R") {
+        const k = e.key.toLowerCase();
+        if (k === "w" || (k === "x" && !e.shiftKey)) {
           e.preventDefault();
-          g.rotateSelected();
-        } else if (e.key === "f" || e.key === "F") {
+          g.rotateAxis("x", 1);
+        } else if (k === "s" || (k === "x" && e.shiftKey)) {
           e.preventDefault();
-          g.tiltSelected();
+          g.rotateAxis("x", -1);
+        } else if (k === "d" || k === "r" || (k === "y" && !e.shiftKey)) {
+          e.preventDefault();
+          g.rotateAxis("y", 1);
+        } else if (k === "a" || (k === "y" && e.shiftKey)) {
+          e.preventDefault();
+          g.rotateAxis("y", -1);
+        } else if (k === "e" || (k === "z" && !e.shiftKey)) {
+          e.preventDefault();
+          g.rotateAxis("z", 1);
+        } else if (k === "q" || (k === "z" && e.shiftKey)) {
+          e.preventDefault();
+          g.rotateAxis("z", -1);
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          g.switchRack();
         } else if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           g.confirmPlace();
@@ -78,7 +94,7 @@ export default function App() {
           {g.washPhase === "washing"
             ? "Running wash cycle…"
             : g.selection
-              ? "Drag on the rack to position · Rotate / Tilt · Tap Place"
+              ? "Drag to position · X / Y / Z to rotate 90° · Tap Place"
               : g.level.teaches}
         </div>
       </main>
@@ -99,8 +115,7 @@ export default function App() {
           totalItems={g.level.items.length}
           anySprayBlocked={g.anySprayBlocked}
           washPhase={g.washPhase}
-          onRotate={g.rotateSelected}
-          onTilt={g.tiltSelected}
+          onRotateAxis={g.rotateAxis}
           onSwitchRack={g.switchRack}
           onConfirmPlace={g.confirmPlace}
           onRemove={g.removeSelected}

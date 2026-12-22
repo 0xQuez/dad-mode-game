@@ -9,9 +9,10 @@ export const RACK_SLIDE_CM = 26;
 interface WireRackProps {
   rackId: RackId;
   active: boolean;
+  prongWarn?: boolean;
 }
 
-function WireRack({ rackId, active }: WireRackProps) {
+function WireRack({ rackId, active, prongWarn }: WireRackProps) {
   const r = DISHWASHER.racks[rackId];
   const w = r.maxX - r.minX;
   const d = r.maxZ - r.minZ;
@@ -21,37 +22,30 @@ function WireRack({ rackId, active }: WireRackProps) {
   const rimH = rackId === "bottom" ? 6.5 : 5.5;
   const color = active ? "#d8e0e8" : "#9aa5b1";
 
-  const { xBars, zBars, tines } = useMemo(() => {
+  const { xBars, zBars, prongs } = useMemo(() => {
     const xb: number[] = [];
     for (let x = r.minX + 3; x <= r.maxX - 2; x += 4.5) xb.push(x);
     const zb: number[] = [];
     for (let z = r.minZ + 3; z <= r.maxZ - 2; z += 4.5) zb.push(z);
-    const tn: [number, number][] = [];
-    const maxTineX = rackId === "bottom" ? DISHWASHER.basket.minX - 2.5 : r.maxX - 3;
-    for (let x = r.minX + 4; x <= maxTineX; x += 6.5) {
-      for (let z = r.minZ + 5; z <= r.maxZ - 5; z += 8) {
-        tn.push([x, z]);
-      }
-    }
-    return { xBars: xb, zBars: zb, tines: tn };
+    const pr = DISHWASHER.prongs.filter((p) => p.rack === rackId);
+    return { xBars: xb, zBars: zb, prongs: pr };
   }, [r.maxX, r.maxZ, r.minX, r.minZ, rackId]);
 
   const tineRef = useRef<THREE.InstancedMesh>(null);
-  useMemo(() => {
-    // populated in effect-like frame check below
-  }, []);
 
   useFrame(() => {
-    if (tineRef.current && tineRef.current.userData.built !== tines.length) {
+    if (tineRef.current && tineRef.current.userData.built !== prongs.length) {
       const dummy = new THREE.Object3D();
-      tines.forEach(([tx, tz], i) => {
-        dummy.position.set(tx, y + 3.2, tz);
-        dummy.rotation.set(0, 0, -0.14);
+      prongs.forEach((p, i) => {
+        // Strictly vertical at the exact voxel column centre so visuals match collision voxels 1-to-1
+        dummy.position.set(p.x, y + p.height / 2, p.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, p.height / 5.0, 1);
         dummy.updateMatrix();
         tineRef.current!.setMatrixAt(i, dummy.matrix);
       });
       tineRef.current.instanceMatrix.needsUpdate = true;
-      tineRef.current.userData.built = tines.length;
+      tineRef.current.userData.built = prongs.length;
     }
   });
 
@@ -103,10 +97,16 @@ function WireRack({ rackId, active }: WireRackProps) {
           <meshStandardMaterial color={color} metalness={0.45} roughness={0.4} />
         </mesh>
       ))}
-      {/* Rack tines */}
-      <instancedMesh ref={tineRef} args={[undefined, undefined, tines.length]} raycast={() => null}>
-        <cylinderGeometry args={[0.16, 0.16, 6.2, 6]} />
-        <meshStandardMaterial color={color} metalness={0.4} roughness={0.4} />
+      {/* Physical rack prongs (single source of truth from DISHWASHER.prongs) */}
+      <instancedMesh ref={tineRef} args={[undefined, undefined, prongs.length]} raycast={() => null}>
+        <cylinderGeometry args={[0.2, 0.24, 5.0, 8]} />
+        <meshStandardMaterial
+          color={prongWarn ? "#fb7185" : color}
+          emissive={prongWarn ? "#e11d48" : "#000000"}
+          emissiveIntensity={prongWarn ? 0.55 : 0}
+          metalness={0.45}
+          roughness={0.35}
+        />
       </instancedMesh>
     </group>
   );
@@ -163,6 +163,7 @@ interface DishwasherTubProps {
   washPhase: WashPhase;
   anySprayBlocked: boolean;
   showSubtleClearance: boolean;
+  prongWarn?: boolean;
   bottomChildren: ReactNode;
   topChildren: ReactNode;
 }
@@ -172,6 +173,7 @@ export function DishwasherTub({
   washPhase,
   anySprayBlocked,
   showSubtleClearance,
+  prongWarn,
   bottomChildren,
   topChildren,
 }: DishwasherTubProps) {
@@ -339,14 +341,14 @@ export function DishwasherTub({
 
       {/* Animated Bottom Rack Group */}
       <group ref={bottomRef}>
-        <WireRack rackId="bottom" active={!isClosedForWash && activeRack === "bottom"} />
+        <WireRack rackId="bottom" active={!isClosedForWash && activeRack === "bottom"} prongWarn={Boolean(prongWarn && activeRack === "bottom")} />
         <SilverwareBasket />
         {bottomChildren}
       </group>
 
       {/* Animated Top Rack Group */}
       <group ref={topRef}>
-        <WireRack rackId="top" active={!isClosedForWash && activeRack === "top"} />
+        <WireRack rackId="top" active={!isClosedForWash && activeRack === "top"} prongWarn={Boolean(prongWarn && activeRack === "top")} />
         {topChildren}
       </group>
     </group>

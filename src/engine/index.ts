@@ -1,5 +1,27 @@
 export * from "./types";
-export { DISHWASHER, VOXEL_CM, preferredZone } from "./dishwasher";
+export { DISHWASHER, RACK_PRONGS, VOXEL_CM, preferredZone } from "./dishwasher";
+export {
+  IDENTITY_M3,
+  ROT_X_POS,
+  ROT_X_NEG,
+  ROT_Y_POS,
+  ROT_Y_NEG,
+  ROT_Z_POS,
+  ROT_Z_NEG,
+  ALL_24_ROTATIONS,
+  mulM3,
+  transposeM3,
+  applyM3,
+  detM3,
+  stepMatrix,
+  rotateMatrix,
+  matricesEqual,
+  matrixToOrientationId,
+  orientationIdToMatrix,
+  type Axis,
+  type TurnDir,
+  type M3,
+} from "./rotation";
 export {
   ARCHETYPES,
   ARCHETYPE_DIMS,
@@ -16,6 +38,9 @@ export {
   SILVERWARE,
   getMask,
   getPoseMatrix,
+  resolveOrientationMatrix,
+  rotateOrientationAxis,
+  isSaucepanMouthUp,
   maskCells,
   defaultOrientation,
   isOrientation,

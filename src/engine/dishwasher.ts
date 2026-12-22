@@ -1,4 +1,4 @@
-import type { BasketSpec, ContainerSpec, RackSpec } from "./types";
+import type { BasketSpec, ContainerSpec, RackId, RackProng, RackSpec } from "./types";
 
 export const VOXEL_CM = 1.25;
 
@@ -47,6 +47,42 @@ const basket: BasketSpec = {
   topY: BOTTOM_Y + 10,
 };
 
+/** Exact world-cm centre of grid column gx / gz so every prong aligns to one voxel column. */
+const colX = (gx: number) => -IN_X + (gx + 0.5) * VOXEL_CM;
+const colZ = (gz: number) => -IN_Z + (gz + 0.5) * VOXEL_CM;
+
+function tineBank(rack: RackId, gxs: readonly number[], gzs: readonly number[], height: number): RackProng[] {
+  const out: RackProng[] = [];
+  for (const gx of gxs) {
+    for (const gz of gzs) {
+      out.push({ rack, x: colX(gx), z: colZ(gz), height });
+    }
+  }
+  return out;
+}
+
+/**
+ * Physical rack prongs shared by the VoxelGrid collision mask and the 3D WireRack renderer.
+ *
+ * - Bottom rack: open left/back cookware bay for pots, skillets, nested bowls and baking sheets,
+ *   plus a front-right plate-tine bank (4-voxel / 5 cm slots between rows so upright plates sit
+ *   between prongs while wide bowls/flat dishes cannot rest on top of them) and a front-left
+ *   tine pair.
+ * - Top rack: left-side plate-tine bank (6 slots at 5 cm pitch for standing plates) and
+ *   right-side cup/glass/mug tine rails (10 cm / 12.5 cm lanes so mugs, glasses and ramekins
+ *   sit cleanly between prongs).
+ */
+export const RACK_PRONGS: readonly RackProng[] = [
+  // Bottom rack: front-right plate-tine bank (x = 9.875, 14.875; 6.25 cm pitch -> 5 cm clear plate slots)
+  ...tineBank("bottom", [29, 33], [23, 28, 33, 38], 5.0),
+  // Bottom rack: back-right plate-tine bank (x = 9.875, 14.875; 6.25 cm pitch, leaving back wall clear for baking sheet)
+  ...tineBank("bottom", [29, 33], [5, 10, 15], 5.0),
+  // Top rack: left plate-tine bank (x = -18.875, -11.375; 6.25 cm pitch -> 5 cm clear plate slots)
+  ...tineBank("top", [6, 12], [8, 13, 18, 23, 28, 33], 5.0),
+  // Top rack: right cup/mug/glass tine rails (x = 3.625, 16.125; 10 cm pitch)
+  ...tineBank("top", [26, 36], [8, 16, 24, 32], 5.0),
+];
+
 export const DISHWASHER: ContainerSpec = {
   id: "dishwasher",
   label: "Dishwasher",
@@ -64,6 +100,7 @@ export const DISHWASHER: ContainerSpec = {
     wandY: SPRAY_Y,
   },
   basket,
+  prongs: RACK_PRONGS,
   zoneRules: [
     // Dinner plates join the top rack: in the approved mockup (scenario 3, "Top-Rack Plates")
     // the 10.6 cm plates earn the zone bonus when moved up.

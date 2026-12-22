@@ -79,7 +79,7 @@ describe("smart nesting vs. pointless stacking", () => {
     ]);
     apart.applyAll([
       { itemId: "pot", orientation: "upsideDown", rack: "bottom", x: -8, z: -6 },
-      { itemId: "bowl", orientation: "upsideDown", rack: "bottom", x: 10, z: 10 },
+      { itemId: "bowl", orientation: "upsideDown", rack: "bottom", x: -10, z: 14 },
     ]);
     expect(nested.score().components.nesting).toBeGreaterThan(50);
     expect(apart.score().components.nesting).toBe(0);
@@ -91,8 +91,8 @@ describe("smart nesting vs. pointless stacking", () => {
       { id: "sheet", archetype: "bakingSheet" },
       { id: "r1", archetype: "ramekin" },
     ]);
-    expect(load.place({ itemId: "sheet", orientation: "flat", rack: "bottom", x: -4, z: 0 }).ok).toBe(true);
-    const r = load.place({ itemId: "r1", orientation: "upright", rack: "bottom", x: -4, z: 0 });
+    expect(load.place({ itemId: "sheet", orientation: "flatTurned", rack: "bottom", x: -14, z: -4 }).ok).toBe(true);
+    const r = load.place({ itemId: "r1", orientation: "upright", rack: "bottom", x: -14, z: -4 });
     expect(r.ok).toBe(true);
     expect(r.anchor![1]).toBeGreaterThan(3); // sitting on top of the sheet
     expect(r.nestedIn).toBeNull();
@@ -106,7 +106,7 @@ describe("smart nesting vs. pointless stacking", () => {
       { id: "pot", archetype: "saucepan" },
     ]);
     load.place({ itemId: "pot", orientation: "sideLeft", rack: "bottom", x: -20, z: -6 });
-    const b = load.place({ itemId: "bowl", orientation: "upsideDown", rack: "bottom", x: 4, z: 10 });
+    const b = load.place({ itemId: "bowl", orientation: "upsideDown", rack: "bottom", x: -2, z: 10 });
     expect(b.ok).toBe(true);
     expect(findNestedPairs(load.grid)).toHaveLength(0);
   });

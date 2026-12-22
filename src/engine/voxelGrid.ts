@@ -44,6 +44,8 @@ export class VoxelGrid {
   readonly occupancy: Uint8Array;
   /** 1 where the spinning spray wand needs clearance. */
   readonly spray: Uint8Array;
+  /** 1 where a physical rack prong/tine occupies the voxel. */
+  readonly prongs: Uint8Array;
   private items: ItemRecord[] = [];
   private entries = new Map<string, Entry>();
 
@@ -57,9 +59,11 @@ export class VoxelGrid {
     this.nz = Math.ceil((max[2] - min[2]) / this.s - 1e-9);
     this.occupancy = new Uint8Array(this.nx * this.ny * this.nz);
     this.spray = new Uint8Array(this.nx * this.ny * this.nz);
+    this.prongs = new Uint8Array(this.nx * this.ny * this.nz);
     this.items = items.map((i) => ({ itemId: i.id, archetype: i.archetype }));
     if (this.items.length >= CELL_WALL) throw new Error("Too many items for a Uint8 occupancy grid");
     this.markSpray();
+    this.markProngs();
   }
 
   // ----- coordinate helpers -------------------------------------------------
@@ -122,6 +126,22 @@ export class VoxelGrid {
           const cz = Math.max(z0, Math.min(w.centerZ, z1));
           if (Math.hypot(cx - w.centerX, cz - w.centerZ) <= w.radius) this.spray[this.idx(gx, gy, gz)] = 1;
         }
+      }
+    }
+  }
+
+  private markProngs(): void {
+    for (const prong of this.container.prongs ?? []) {
+      const rack = this.container.racks[prong.rack];
+      if (!rack) continue;
+      const [gx, gz] = this.columnAt(prong.x, prong.z);
+      const yMin = rack.floorY;
+      const yMax = rack.floorY + prong.height;
+      for (let gy = 0; gy < this.ny; gy++) {
+        const [y0, y1] = this.cellBounds(gy, 1);
+        if (y1 <= yMin + 1e-9 || y0 >= yMax - 1e-9) continue;
+        if (!this.cellInsideRack(rack, gx, gy, gz)) continue;
+        this.prongs[this.idx(gx, gy, gz)] = 1;
       }
     }
   }
@@ -239,11 +259,13 @@ export class VoxelGrid {
 
     let sawInside = false;
     let sawCollision = false;
+    let sawProng = false;
     const collided = new Set<string>();
 
     for (let ay = 0; ay < this.ny; ay++) {
       let inside = true;
       let collision = false;
+      let prongHit = false;
       const hits = new Set<string>();
       for (let n = 0; n < mask.shell.length && inside; n += 3) {
         const gx = ax + mask.shell[n];
@@ -254,6 +276,9 @@ export class VoxelGrid {
           break;
         }
         const id = this.idx(gx, gy, gz);
+        if (this.prongs[id] === 1) {
+          prongHit = true;
+        }
         const v = this.occupancy[id];
         if ((v !== CELL_EMPTY && v !== ownValue) || avoid.has(id)) {
           collision = true;
@@ -262,6 +287,13 @@ export class VoxelGrid {
       }
       if (!inside) continue;
       sawInside = true;
+      if (prongHit) {
+        sawProng = true;
+        // Dishes cannot sit on top of or be pierced by rack prongs.
+        if (!collision) break;
+        hits.forEach((h) => collided.add(h));
+        continue;
+      }
       if (collision) {
         sawCollision = true;
         hits.forEach((h) => collided.add(h));
@@ -276,7 +308,8 @@ export class VoxelGrid {
         "outOfBounds",
         "Part of the item (including handles) would stick out of the rack, through its floor, or into the rack above.",
       );
-    void sawCollision;
+    if (sawProng && (!sawCollision || collided.size === 0))
+      return this.fail(r, "prongCollision", "Blocked by a rack prong — place between the tines.");
     return this.fail(r, "collision", `Blocked by ${[...collided].join(", ") || "another item"}.`, {
       collidesWith: [...collided],
     });

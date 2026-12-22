@@ -4,18 +4,19 @@ import {
   LEVELS,
   Load,
   defaultOrientation,
+  type Axis,
   type ItemArchetype,
   type LevelSpec,
   type PlacementRequest,
   type PlacementResult,
   type RackId,
   type ScoreBreakdown,
+  type TurnDir,
 } from "../engine";
 import {
   isMetalArchetype,
-  rotateOrientation,
+  rotateOnAxis,
   suggestedRack,
-  tiltOrientation,
 } from "./orientations";
 import {
   loadSavedState,
@@ -247,23 +248,17 @@ export function useGameState() {
     });
   }, []);
 
-  const rotateSelected = useCallback(() => {
-    setSelection((cur) => {
-      if (!cur) return null;
-      playClick();
-      const next = { ...cur, orientation: rotateOrientation(cur.archetype, cur.orientation) };
-      return { ...next, ...keepOrNudge(load, next) };
-    });
-  }, [load]);
-
-  const tiltSelected = useCallback(() => {
-    setSelection((cur) => {
-      if (!cur) return null;
-      playClick();
-      const next = { ...cur, orientation: tiltOrientation(cur.archetype, cur.orientation) };
-      return { ...next, ...keepOrNudge(load, next) };
-    });
-  }, [load]);
+  const rotateAxis = useCallback(
+    (axis: Axis, dir: TurnDir = 1) => {
+      setSelection((cur) => {
+        if (!cur) return null;
+        playClick();
+        const next = { ...cur, orientation: rotateOnAxis(cur.archetype, cur.orientation, axis, dir) };
+        return { ...next, ...keepOrNudge(load, next) };
+      });
+    },
+    [load],
+  );
 
   const switchRack = useCallback((next?: RackId) => {
     playClick();
@@ -431,8 +426,7 @@ export function useGameState() {
     selectLevel,
     selectItem,
     moveGhost,
-    rotateSelected,
-    tiltSelected,
+    rotateAxis,
     switchRack,
     confirmPlace,
     removeSelected,

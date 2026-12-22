@@ -64,6 +64,15 @@ export interface BasketSpec {
   topY: number;
 }
 
+export interface RackProng {
+  rack: RackId;
+  /** World cm centre of the prong's x/z column. */
+  x: number;
+  z: number;
+  /** Height above rack.floorY in cm. */
+  height: number;
+}
+
 export interface ZoneRule {
   archetypes: ItemArchetype[];
   preferred: ZoneId;
@@ -79,6 +88,7 @@ export interface ContainerSpec {
   racks: Record<RackId, RackSpec>;
   sprayWand: SprayWandSpec;
   basket: BasketSpec;
+  prongs: readonly RackProng[];
   zoneRules: ZoneRule[];
 }
 
@@ -113,6 +123,8 @@ export interface VoxelMask {
   min: GridCoord;
   max: GridCoord;
   pivot: Vec3;
+  /** Dead centre of the oriented material bounding box in mask cm (relative to anchor x/z and rack floor y=0). */
+  centerCm: Vec3;
   /** Size in cm of the oriented bounding box of the material. */
   sizeCm: Vec3;
 }
@@ -140,6 +152,7 @@ export type PlacementFailure =
   | "notPlaced"
   | "outOfBounds"
   | "collision"
+  | "prongCollision"
   | "noRoom";
 
 export interface PlacementRequest {
