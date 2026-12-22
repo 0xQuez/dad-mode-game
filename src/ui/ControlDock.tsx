@@ -1,4 +1,4 @@
-import type { PlacementResult, RackId } from "../engine";
+import type { Axis, PlacementResult, RackId, TurnDir } from "../engine";
 import type { ActiveSelection, WashPhase } from "../state/useGameState";
 import { ARCHETYPE_SHORT_LABEL, shortOrientationLabel } from "../state/orientations";
 
@@ -11,8 +11,7 @@ interface ControlDockProps {
   totalItems: number;
   anySprayBlocked: boolean;
   washPhase: WashPhase;
-  onRotate: () => void;
-  onTilt: () => void;
+  onRotateAxis: (axis: Axis, dir: TurnDir) => void;
   onSwitchRack: (r?: RackId) => void;
   onConfirmPlace: () => void;
   onRemove: () => void;
@@ -29,10 +28,18 @@ function statusBadge(preview: PlacementResult | null): { text: string; tone: "ok
     if (preview.nestedIn || preview.hosts.length > 0) return { text: "Valid · Hollow Nest!", tone: "ok" };
     return { text: "Valid", tone: "ok" };
   }
+  if (preview.reason === "basketCollision") return { text: "Hits silverware basket", tone: "bad" };
+  if (preview.reason === "prongCollision") return { text: "Hits rack prong", tone: "bad" };
   if (preview.reason === "collision") return { text: "Overlap", tone: "bad" };
   if (preview.reason === "outOfBounds") return { text: "Outside rack", tone: "bad" };
   return { text: "Blocked", tone: "bad" };
 }
+
+const AXIS_CONTROLS: { axis: Axis; label: string; hint: string; keys: string }[] = [
+  { axis: "x", label: "X", hint: "Pitch", keys: "W / S" },
+  { axis: "y", label: "Y", hint: "Spin", keys: "A / D" },
+  { axis: "z", label: "Z", hint: "Roll", keys: "Q / E" },
+];
 
 export function ControlDock({
   activeRack,
@@ -43,8 +50,7 @@ export function ControlDock({
   totalItems,
   anySprayBlocked,
   washPhase,
-  onRotate,
-  onTilt,
+  onRotateAxis,
   onSwitchRack,
   onConfirmPlace,
   onRemove,
@@ -61,22 +67,48 @@ export function ControlDock({
         <div className="dock-status-row">
           <span className={"status-badge tone-" + badge.tone}>{badge.text}</span>
           <span className="orient-readout">
-            {ARCHETYPE_SHORT_LABEL[selection.archetype]} · {shortOrientationLabel(selection.orientation)}
+            {ARCHETYPE_SHORT_LABEL[selection.archetype]} · {shortOrientationLabel(selection.archetype, selection.orientation)}
           </span>
         </div>
 
+        <div className="axis-row" role="group" aria-label="3-axis rotation around item center">
+          {AXIS_CONTROLS.map(({ axis, label, hint, keys }) => (
+            <div key={axis} className={"axis-pill axis-" + axis} title={`Rotate ±90° around ${label} (${hint}) · Keys: ${keys}`}>
+              <button
+                type="button"
+                className="axis-step"
+                data-axis={axis}
+                data-dir="-1"
+                aria-label={`Rotate ${label} -90°`}
+                onClick={() => onRotateAxis(axis, -1)}
+              >
+                −
+              </button>
+              <span className="axis-tag">
+                <span className="axis-dot" aria-hidden="true" />
+                {label}
+                <span className="axis-sub">{hint}</span>
+              </span>
+              <button
+                type="button"
+                className="axis-step"
+                data-axis={axis}
+                data-dir="1"
+                aria-label={`Rotate ${label} +90°`}
+                onClick={() => onRotateAxis(axis, 1)}
+              >
+                +
+              </button>
+            </div>
+          ))}
+        </div>
+
         <div className="dock-actions">
-          <button type="button" className="btn-secondary" onClick={onRotate} title="Rotate 90° (R)">
-            ↻ Rotate
-          </button>
-          <button type="button" className="btn-secondary" onClick={onTilt} title="Tilt / Flip (F)">
-            ⤾ Tilt / Flip
-          </button>
           <button
             type="button"
             className="btn-secondary"
             onClick={() => onSwitchRack()}
-            title="Switch between Bottom and Top rack"
+            title="Switch between Bottom and Top rack (Tab)"
           >
             {selection.rack === "bottom" ? "↑ Top Rack" : "↓ Bottom Rack"}
           </button>
@@ -89,6 +121,7 @@ export function ControlDock({
               Cancel
             </button>
           )}
+          <div className="dock-spacer" />
           <button
             type="button"
             className={"btn-primary" + (ghostPreview?.sprayWandBlocked ? " btn-warn" : "")}

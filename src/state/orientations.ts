@@ -1,4 +1,14 @@
-import { ORIENTATIONS, type ItemArchetype, type RackId } from "../engine";
+import {
+  applyM3,
+  getPoseMatrix,
+  isSmallDish,
+  rotateOrientationAxis,
+  type Axis,
+  type ItemArchetype,
+  type RackId,
+  type TurnDir,
+  type Vec3,
+} from "../engine";
 
 export const ARCHETYPE_SHORT_LABEL: Record<ItemArchetype, string> = {
   saucepan: "Saucepan",
@@ -31,82 +41,78 @@ export function isMetalArchetype(a: ItemArchetype): boolean {
 }
 
 export function suggestedRack(a: ItemArchetype): RackId {
-  if (a === "smallPlate" || a === "dinnerPlate" || a === "mug" || a === "tallGlass" || a === "ramekin") {
+  if (
+    a === "smallPlate" ||
+    a === "dinnerPlate" ||
+    a === "mug" ||
+    a === "tallGlass" ||
+    a === "ramekin" ||
+    (a === "bowl" && isSmallDish(a))
+  ) {
     return "top";
   }
   return "bottom";
 }
 
-export function shortOrientationLabel(orientation: string): string {
-  switch (orientation) {
-    case "upsideDown":
-      return "Upside-Down";
-    case "upsideDownRight":
-      return "Upside-Down (Right)";
-    case "upsideDownBack":
-      return "Upside-Down (Back)";
-    case "upsideDownLeft":
-      return "Upside-Down (Left)";
-    case "mouthUp":
-      return "Mouth-Up";
-    case "sideLeft":
-      return "Wall-Tipped (Left)";
-    case "sideRight":
-      return "Wall-Tipped (Right)";
-    case "sideBack":
-      return "Wall-Tipped (Back)";
-    case "side":
-      return "On Side";
-    case "flat":
-      return "Flat";
-    case "flatTurned":
-      return "Flat (90°)";
-    case "upright":
-      return "Upright";
-    case "uprightSide":
-      return "Upright (90°)";
-    default:
-      return orientation;
-  }
+function horizontalWallName(v: Vec3): string {
+  if (v[2] > 0.5) return "Front";
+  if (v[2] < -0.5) return "Back";
+  if (v[0] > 0.5) return "Right";
+  if (v[0] < -0.5) return "Left";
+  return v[1] > 0 ? "Up" : "Down";
 }
 
-/** Cycle horizontal yaw rotation (90° steps) within the same posture when available. */
-export function rotateOrientation(archetype: ItemArchetype, current: string): string {
-  const presets = ORIENTATIONS[archetype].map((p) => p.id);
-  const yawGroups: string[][] = [
-    ["upsideDown", "upsideDownRight", "upsideDownBack", "upsideDownLeft"],
-    ["sideLeft", "sideBack", "sideRight"],
-    ["upright", "uprightSide"],
-    ["flat", "flatTurned"],
-  ];
-  for (const g of yawGroups) {
-    const avail = g.filter((id) => presets.includes(id));
-    if (avail.length > 1 && avail.includes(current)) {
-      return avail[(avail.indexOf(current) + 1) % avail.length];
+/** Human-readable orientation readout derived from the true 3x3 pose matrix. */
+export function shortOrientationLabel(archetype: ItemArchetype, orientation: string): string {
+  const m = getPoseMatrix(archetype, orientation);
+  const up = applyM3(m, [0, 1, 0]); // canonical +y in world frame
+  const fwd = applyM3(m, [0, 0, 1]); // canonical +z in world frame
+
+  if (archetype === "saucepan" || archetype === "skillet" || archetype === "bowl") {
+    const hasHandle = archetype !== "bowl";
+    // Canonical +y points from rim -> base, so mouth opens toward -up.
+    if (up[1] > 0.5) {
+      return hasHandle ? `Upside-Down · Handle ${horizontalWallName(fwd)}` : "Upside-Down";
     }
+    if (up[1] < -0.5) {
+      return hasHandle ? `Mouth-Up · Handle ${horizontalWallName(fwd)}` : "Mouth-Up";
+    }
+    const mouthDir: Vec3 = [-up[0], -up[1], -up[2]];
+    const face = horizontalWallName(mouthDir);
+    return hasHandle ? `On Edge · Facing ${face}` : `On Edge · Facing ${face}`;
   }
-  const idx = presets.indexOf(current);
-  return presets[(idx + 1) % presets.length];
+
+  if (archetype === "mug" || archetype === "tallGlass" || archetype === "ramekin") {
+    // Canonical +y points from base -> mouth.
+    if (up[1] > 0.5) return "Upright";
+    if (up[1] < -0.5) return "Upside-Down";
+    return `On Side · Facing ${horizontalWallName(up)}`;
+  }
+
+  if (archetype === "smallPlate" || archetype === "dinnerPlate") {
+    if (Math.abs(up[1]) > 0.5) return up[1] > 0 ? "Flat" : "Flat (Flipped)";
+    return `Standing · Facing ${horizontalWallName(up)}`;
+  }
+
+  if (archetype === "bakingSheet") {
+    if (Math.abs(up[1]) > 0.5) {
+      const xDir = applyM3(m, [1, 0, 0]);
+      return Math.abs(xDir[0]) > 0.5 ? "Flat (Wide)" : "Flat (Deep)";
+    }
+    return `On Edge · Facing ${horizontalWallName(up)}`;
+  }
+
+  // silverware: length along canonical +z
+  if (Math.abs(fwd[1]) > 0.5) return "Standing Vertical";
+  return Math.abs(fwd[2]) > 0.5 ? "Flat (Along Depth)" : "Flat (Along Width)";
 }
 
-/** Cycle tilt / flip posture (e.g. Upside-Down -> Wall-Tipped -> Mouth-Up). */
-export function tiltOrientation(archetype: ItemArchetype, current: string): string {
-  const presets = ORIENTATIONS[archetype].map((p) => p.id);
-  if (archetype === "saucepan") {
-    if (current.startsWith("upsideDown")) return "sideLeft";
-    if (current.startsWith("side")) return "mouthUp";
-    return "upsideDown";
-  }
-  if (archetype === "skillet") {
-    if (current.startsWith("upsideDown")) return "sideLeft";
-    return "upsideDown";
-  }
-  if (archetype === "smallPlate" || archetype === "dinnerPlate") {
-    return current === "flat" ? "upright" : "flat";
-  }
-  if (archetype === "bakingSheet") {
-    return current === "upright" ? "flat" : "upright";
-  }
-  const idx = presets.indexOf(current);
-  return presets[(idx + 1) % presets.length];
+/** Compose a ±90° world-axis rotation around the item's dead centre. */
+export function rotateOnAxis(
+  archetype: ItemArchetype,
+  current: string,
+  axis: Axis,
+  dir: TurnDir = 1,
+): string {
+  return rotateOrientationAxis(archetype, current, axis, dir);
 }

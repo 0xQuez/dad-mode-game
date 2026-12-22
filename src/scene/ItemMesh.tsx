@@ -18,6 +18,7 @@ import {
   getPoseMatrix,
   type GridCoord,
   type ItemArchetype,
+  type LeanAxis,
   type Vec3,
 } from "../engine";
 
@@ -29,6 +30,8 @@ export interface ItemMeshProps {
   orientation: string;
   pivot: Vec3;
   anchor?: GridCoord | null;
+  leanDeg?: number;
+  leanAxis?: LeanAxis | null;
   mode: ItemVisualMode;
   sprayBlocked?: boolean;
   selected?: boolean;
@@ -166,7 +169,7 @@ function materialProps(mode: ItemVisualMode, baseColor: string, metalness: numbe
   };
 }
 
-function CanonicalDish({
+export function CanonicalDish({
   archetype,
   mode,
   sprayBlocked,
@@ -327,12 +330,14 @@ function VoxelOverlay({
   archetype,
   orientation,
   anchor,
+  leanDeg = 0,
 }: {
   archetype: ItemArchetype;
   orientation: string;
   anchor: GridCoord;
+  leanDeg?: number;
 }) {
-  const mask = useMemo(() => getMask(archetype, orientation), [archetype, orientation]);
+  const mask = useMemo(() => getMask(archetype, orientation, leanDeg), [archetype, orientation, leanDeg]);
   const shellRef = useRef<THREE.InstancedMesh>(null);
   const cavityRef = useRef<THREE.InstancedMesh>(null);
   const origin = DISHWASHER.interior.min;
@@ -396,6 +401,8 @@ export function ItemMesh({
   orientation,
   pivot,
   anchor,
+  leanDeg = 0,
+  leanAxis = null,
   mode,
   sprayBlocked,
   selected,
@@ -403,6 +410,7 @@ export function ItemMesh({
   onSelect,
 }: ItemMeshProps) {
   const outerRef = useRef<THREE.Group>(null);
+  const leanRef = useRef<THREE.Group>(null);
   const rotRef = useRef<THREE.Group>(null);
   const targetPos = useRef(new THREE.Vector3(pivot[0], pivot[1], pivot[2]));
   const initialized = useRef(false);
@@ -426,18 +434,36 @@ export function ItemMesh({
     return new THREE.Quaternion().setFromRotationMatrix(mat4);
   }, [archetype, orientation]);
 
+  const targetLeanX = leanAxis === "x" ? (leanDeg * Math.PI) / 180 : 0;
+  const targetLeanZ = leanAxis === "z" ? -(leanDeg * Math.PI) / 180 : 0;
+
   useFrame((_, dt) => {
     const k = 1 - Math.exp(-Math.min(dt, 0.05) * 16);
     if (outerRef.current) {
       outerRef.current.position.lerp(targetPos.current, k);
+    }
+    if (leanRef.current) {
+      leanRef.current.rotation.x = THREE.MathUtils.lerp(leanRef.current.rotation.x, targetLeanX, k);
+      leanRef.current.rotation.z = THREE.MathUtils.lerp(leanRef.current.rotation.z, targetLeanZ, k);
     }
     if (rotRef.current) {
       rotRef.current.quaternion.slerp(poseQuat, k);
     }
   });
 
-  const isMouthUpSaucepan = archetype === "saucepan" && orientation === "mouthUp";
-  const mask = useMemo(() => getMask(archetype, orientation), [archetype, orientation]);
+  const mask = useMemo(() => getMask(archetype, orientation, leanDeg), [archetype, orientation, leanDeg]);
+  const gizmoCenter = useMemo<Vec3>(
+    () => [
+      mask.centerCm[0] - mask.pivot[0],
+      mask.centerCm[1] - mask.pivot[1],
+      mask.centerCm[2] - mask.pivot[2],
+    ],
+    [mask.centerCm, mask.pivot],
+  );
+  const gizmoLen = useMemo(
+    () => Math.max(7, Math.min(13, Math.max(mask.sizeCm[0], mask.sizeCm[1], mask.sizeCm[2]) * 0.55 + 3)),
+    [mask.sizeCm],
+  );
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     if (mode !== "placed" || !onSelect) return;
@@ -452,31 +478,56 @@ export function ItemMesh({
         onClick={handleClick}
         scale={selected ? 1.015 : 1}
       >
-        <group ref={rotRef}>
-          <CanonicalDish archetype={archetype} mode={mode} sprayBlocked={sprayBlocked} />
+        <group position={[0, -mask.pivot[1], 0]}>
+          <group ref={leanRef}>
+            <group position={[0, mask.pivot[1], 0]}>
+              <group ref={rotRef}>
+                <CanonicalDish archetype={archetype} mode={mode} sprayBlocked={sprayBlocked} />
+              </group>
+            </group>
+          </group>
         </group>
 
-        {isMouthUpSaucepan && (
-          <mesh
-            position={[
-              0,
-              -mask.pivot[1] + SAUCEPAN.height + SAUCEPAN.mouthUpHandleRise / 2 - 0.5,
-              -(SAUCEPAN.radius - 0.5),
-            ]}
-            castShadow
-          >
-            <boxGeometry
-              args={[SAUCEPAN.handleWidth, SAUCEPAN.mouthUpHandleRise + 1, SAUCEPAN.handleThickness]}
-            />
-            <meshStandardMaterial
-              {...materialProps(mode, "#1e293b", 0.15, 0.65, sprayBlocked || mode === "ghostWarn")}
-            />
-          </mesh>
+        {/* 3-axis center gizmo shown on the active ghost so X/Y/Z turns are immediately clear */}
+        {mode !== "placed" && selected && (
+          <group position={gizmoCenter}>
+            <mesh raycast={() => null}>
+              <sphereGeometry args={[0.55, 12, 12]} />
+              <meshBasicMaterial color="#f8fafc" depthTest={false} />
+            </mesh>
+            {/* X axis (Red) */}
+            <mesh rotation={[0, 0, -Math.PI / 2]} raycast={() => null}>
+              <cylinderGeometry args={[0.14, 0.14, gizmoLen * 2, 8]} />
+              <meshBasicMaterial color="#f87171" transparent opacity={0.9} depthTest={false} />
+            </mesh>
+            <mesh position={[gizmoLen, 0, 0]} rotation={[0, 0, -Math.PI / 2]} raycast={() => null}>
+              <coneGeometry args={[0.5, 1.3, 10]} />
+              <meshBasicMaterial color="#ef4444" depthTest={false} />
+            </mesh>
+            {/* Y axis (Green) */}
+            <mesh raycast={() => null}>
+              <cylinderGeometry args={[0.14, 0.14, gizmoLen * 2, 8]} />
+              <meshBasicMaterial color="#4ade80" transparent opacity={0.9} depthTest={false} />
+            </mesh>
+            <mesh position={[0, gizmoLen, 0]} raycast={() => null}>
+              <coneGeometry args={[0.5, 1.3, 10]} />
+              <meshBasicMaterial color="#22c55e" depthTest={false} />
+            </mesh>
+            {/* Z axis (Blue) */}
+            <mesh rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+              <cylinderGeometry args={[0.14, 0.14, gizmoLen * 2, 8]} />
+              <meshBasicMaterial color="#60a5fa" transparent opacity={0.9} depthTest={false} />
+            </mesh>
+            <mesh position={[0, 0, gizmoLen]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+              <coneGeometry args={[0.5, 1.3, 10]} />
+              <meshBasicMaterial color="#3b82f6" depthTest={false} />
+            </mesh>
+          </group>
         )}
       </group>
 
       {voxelXRay && anchor && (
-        <VoxelOverlay archetype={archetype} orientation={orientation} anchor={anchor} />
+        <VoxelOverlay archetype={archetype} orientation={orientation} anchor={anchor} leanDeg={leanDeg} />
       )}
     </group>
   );

@@ -12,6 +12,7 @@ import { DishwasherTub } from "./DishwasherTub";
 import { ItemMesh, type ItemVisualMode } from "./ItemMesh";
 import { InteractionLayer } from "./InteractionLayer";
 import { CameraRig } from "./CameraRig";
+import { RackPicker, type ScreenPick } from "./RackPicker";
 
 interface DishwasherSceneProps {
   placedVisuals: PlacedVisual[];
@@ -25,6 +26,7 @@ interface DishwasherSceneProps {
   anySprayBlocked: boolean;
   onSelectPlaced: (itemId: string) => void;
   onMoveGhost: (x: number, z: number) => void;
+  onPickReady?: (pick: ScreenPick | null) => void;
 }
 
 export function DishwasherScene({
@@ -39,6 +41,7 @@ export function DishwasherScene({
   anySprayBlocked,
   onSelectPlaced,
   onMoveGhost,
+  onPickReady,
 }: DishwasherSceneProps) {
   const [draggingItem, setDraggingItem] = useState(false);
 
@@ -55,6 +58,8 @@ export function DishwasherScene({
             orientation={v.req.orientation}
             pivot={v.result.pivot}
             anchor={v.result.anchor}
+            leanDeg={v.result.leanDeg}
+            leanAxis={v.result.leanAxis}
             mode="placed"
             sprayBlocked={v.result.sprayWandBlocked}
             voxelXRay={voxelXRay}
@@ -81,6 +86,8 @@ export function DishwasherScene({
         orientation={selection.orientation}
         pivot={pivot}
         anchor={ghostPreview?.ok ? ghostPreview.anchor : null}
+        leanDeg={ghostPreview?.ok ? ghostPreview.leanDeg : 0}
+        leanAxis={ghostPreview?.ok ? ghostPreview.leanAxis : null}
         mode={mode}
         selected
         voxelXRay={voxelXRay}
@@ -92,8 +99,7 @@ export function DishwasherScene({
   const showSubtleClearance = Boolean(
     selection &&
       selection.rack === "bottom" &&
-      (selection.orientation === "mouthUp" ||
-        getMask(selection.archetype, selection.orientation).sizeCm[1] >= 18),
+      (getMask(selection.archetype, selection.orientation).sizeCm[1] >= 18),
   );
 
   return (
@@ -125,6 +131,8 @@ export function DishwasherScene({
           washPhase={washPhase}
           anySprayBlocked={anySprayBlocked}
           showSubtleClearance={showSubtleClearance}
+          prongWarn={ghostPreview?.reason === "prongCollision"}
+          basketWarn={ghostPreview?.reason === "basketCollision"}
           bottomChildren={
             <>
               {renderPlacedOnRack("bottom")}
@@ -151,6 +159,7 @@ export function DishwasherScene({
           }
         />
 
+        {onPickReady && <RackPicker onReady={onPickReady} />}
         <CameraRig
           preset={cameraPreset}
           trigger={cameraTrigger}

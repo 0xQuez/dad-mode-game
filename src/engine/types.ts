@@ -6,6 +6,7 @@ export type Vec3 = readonly [number, number, number];
 export type GridCoord = readonly [number, number, number];
 
 export type RackId = "bottom" | "top";
+export type LeanAxis = "x" | "z";
 export type ZoneId = "bottomRack" | "topRack" | "silverwareBasket";
 
 export type ItemArchetype =
@@ -64,6 +65,15 @@ export interface BasketSpec {
   topY: number;
 }
 
+export interface RackProng {
+  rack: RackId;
+  /** World cm centre of the prong's x/z column. */
+  x: number;
+  z: number;
+  /** Height above rack.floorY in cm. */
+  height: number;
+}
+
 export interface ZoneRule {
   archetypes: ItemArchetype[];
   preferred: ZoneId;
@@ -79,6 +89,7 @@ export interface ContainerSpec {
   racks: Record<RackId, RackSpec>;
   sprayWand: SprayWandSpec;
   basket: BasketSpec;
+  prongs: readonly RackProng[];
   zoneRules: ZoneRule[];
 }
 
@@ -113,6 +124,8 @@ export interface VoxelMask {
   min: GridCoord;
   max: GridCoord;
   pivot: Vec3;
+  /** Dead centre of the oriented material bounding box in mask cm (relative to anchor x/z and rack floor y=0). */
+  centerCm: Vec3;
   /** Size in cm of the oriented bounding box of the material. */
   sizeCm: Vec3;
 }
@@ -131,6 +144,10 @@ export interface PlacedItem {
   /** Anchor cell in grid coordinates. */
   anchor: GridCoord;
   sprayWandBlocked: boolean;
+  /** Deterministic gravity settle lean in degrees (0 when upright/flat). */
+  leanDeg?: number;
+  /** World axis around which the item leans ("x" tilts top toward +z; "z" tilts top toward +x). */
+  leanAxis?: LeanAxis | null;
 }
 
 export type PlacementFailure =
@@ -140,6 +157,8 @@ export type PlacementFailure =
   | "notPlaced"
   | "outOfBounds"
   | "collision"
+  | "prongCollision"
+  | "basketCollision"
   | "noRoom";
 
 export interface PlacementRequest {
@@ -177,6 +196,10 @@ export interface PlacementResult {
   nestedIn: string | null;
   /** Ids of items occupying this item's enclosed cavity, if any. */
   hosts: string[];
+  /** Deterministic gravity settle lean in degrees (0 when not leaning). */
+  leanDeg?: number;
+  /** World axis around which the item leans. */
+  leanAxis?: LeanAxis | null;
 }
 
 export interface NestedPair {
@@ -209,6 +232,10 @@ export interface ScoreBreakdown {
   baseScore: number;
   totalScore: number;
   components: ScoreComponents;
+  /** Weights actually applied to the components (sum to 1); space and nesting fade out for light loads. */
+  weights?: ScoreComponents;
+  /** 0 = sparse load (space/nesting not scored), 1 = crowded load (full weight). */
+  crowding?: number;
   /** Bottom-rack floor area used, cm², counting nested items once. */
   bottomFootprintCm2: number;
   sprayWandBlocked: boolean;
