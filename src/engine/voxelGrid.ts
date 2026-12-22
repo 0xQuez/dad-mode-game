@@ -46,6 +46,8 @@ export class VoxelGrid {
   readonly spray: Uint8Array;
   /** 1 where a physical rack prong/tine occupies the voxel. */
   readonly prongs: Uint8Array;
+  /** 1 where the fixed silverware basket occupies the voxel. */
+  readonly basket: Uint8Array;
   private items: ItemRecord[] = [];
   private entries = new Map<string, Entry>();
 
@@ -60,10 +62,12 @@ export class VoxelGrid {
     this.occupancy = new Uint8Array(this.nx * this.ny * this.nz);
     this.spray = new Uint8Array(this.nx * this.ny * this.nz);
     this.prongs = new Uint8Array(this.nx * this.ny * this.nz);
+    this.basket = new Uint8Array(this.nx * this.ny * this.nz);
     this.items = items.map((i) => ({ itemId: i.id, archetype: i.archetype }));
     if (this.items.length >= CELL_WALL) throw new Error("Too many items for a Uint8 occupancy grid");
     this.markSpray();
     this.markProngs();
+    this.markBasket();
   }
 
   // ----- coordinate helpers -------------------------------------------------
@@ -142,6 +146,27 @@ export class VoxelGrid {
         if (y1 <= yMin + 1e-9 || y0 >= yMax - 1e-9) continue;
         if (!this.cellInsideRack(rack, gx, gy, gz)) continue;
         this.prongs[this.idx(gx, gy, gz)] = 1;
+      }
+    }
+  }
+
+  private markBasket(): void {
+    const b = this.container.basket;
+    const rack = this.container.racks[b.rack];
+    if (!rack) return;
+    const e = 1e-9;
+    for (let gy = 0; gy < this.ny; gy++) {
+      const [y0, y1] = this.cellBounds(gy, 1);
+      if (y1 <= b.floorY + e || y0 >= b.topY - e) continue;
+      for (let gx = 0; gx < this.nx; gx++) {
+        const [x0, x1] = this.cellBounds(gx, 0);
+        if (x1 <= b.minX + e || x0 >= b.maxX - e) continue;
+        for (let gz = 0; gz < this.nz; gz++) {
+          const [z0, z1] = this.cellBounds(gz, 2);
+          if (z1 <= b.minZ + e || z0 >= b.maxZ - e) continue;
+          if (!this.cellInsideRack(rack, gx, gy, gz)) continue;
+          this.basket[this.idx(gx, gy, gz)] = 1;
+        }
       }
     }
   }
@@ -260,12 +285,15 @@ export class VoxelGrid {
     let sawInside = false;
     let sawCollision = false;
     let sawProng = false;
+    let sawBasket = false;
+    const blockBasket = rec.archetype !== "silverware";
     const collided = new Set<string>();
 
     for (let ay = 0; ay < this.ny; ay++) {
       let inside = true;
       let collision = false;
       let prongHit = false;
+      let basketHit = false;
       const hits = new Set<string>();
       for (let n = 0; n < mask.shell.length && inside; n += 3) {
         const gx = ax + mask.shell[n];
@@ -279,6 +307,9 @@ export class VoxelGrid {
         if (this.prongs[id] === 1) {
           prongHit = true;
         }
+        if (blockBasket && this.basket[id] === 1) {
+          basketHit = true;
+        }
         const v = this.occupancy[id];
         if ((v !== CELL_EMPTY && v !== ownValue) || avoid.has(id)) {
           collision = true;
@@ -287,6 +318,13 @@ export class VoxelGrid {
       }
       if (!inside) continue;
       sawInside = true;
+      if (basketHit) {
+        sawBasket = true;
+        // Non-silverware dishes cannot clip into or rest on top of the silverware basket.
+        if (!collision) break;
+        hits.forEach((h) => collided.add(h));
+        continue;
+      }
       if (prongHit) {
         sawProng = true;
         // Dishes cannot sit on top of or be pierced by rack prongs.
@@ -308,6 +346,8 @@ export class VoxelGrid {
         "outOfBounds",
         "Part of the item (including handles) would stick out of the rack, through its floor, or into the rack above.",
       );
+    if (sawBasket && (!sawCollision || collided.size === 0))
+      return this.fail(r, "basketCollision", "Blocked by the silverware basket.");
     if (sawProng && (!sawCollision || collided.size === 0))
       return this.fail(r, "prongCollision", "Blocked by a rack prong — place between the tines.");
     return this.fail(r, "collision", `Blocked by ${[...collided].join(", ") || "another item"}.`, {

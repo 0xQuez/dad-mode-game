@@ -10,6 +10,7 @@ interface WireRackProps {
   rackId: RackId;
   active: boolean;
   prongWarn?: boolean;
+  basketWarn?: boolean;
 }
 
 function WireRack({ rackId, active, prongWarn }: WireRackProps) {
@@ -112,7 +113,7 @@ function WireRack({ rackId, active, prongWarn }: WireRackProps) {
   );
 }
 
-function SilverwareBasket() {
+function SilverwareBasket({ warn = false }: { warn?: boolean }) {
   const b = DISHWASHER.basket;
   const w = b.maxX - b.minX;
   const h = b.topY - b.floorY;
@@ -121,37 +122,41 @@ function SilverwareBasket() {
   const cy = (b.floorY + b.topY) / 2;
   const cz = (b.minZ + b.maxZ) / 2;
   const wallT = 0.4;
+  const wallColor = warn ? "#ef4444" : "#2b528c";
+  const baseColor = warn ? "#b91c1c" : "#1e3a5f";
+  const emissive = warn ? "#dc2626" : "#000000";
+  const emissiveIntensity = warn ? 0.45 : 0;
 
   return (
     <group>
       {/* Bottom */}
       <mesh position={[cx, b.floorY + 0.2, cz]} receiveShadow>
         <boxGeometry args={[w, 0.4, d]} />
-        <meshStandardMaterial color="#1e3a5f" roughness={0.65} />
+        <meshStandardMaterial color={baseColor} emissive={emissive} emissiveIntensity={emissiveIntensity * 0.7} roughness={0.65} />
       </mesh>
       {/* Left & right walls */}
       <mesh position={[b.minX + wallT / 2, cy, cz]} castShadow receiveShadow>
         <boxGeometry args={[wallT, h, d]} />
-        <meshStandardMaterial color="#2b528c" roughness={0.55} transparent opacity={0.88} />
+        <meshStandardMaterial color={wallColor} emissive={emissive} emissiveIntensity={emissiveIntensity} roughness={0.55} transparent opacity={0.88} />
       </mesh>
       <mesh position={[b.maxX - wallT / 2, cy, cz]} castShadow receiveShadow>
         <boxGeometry args={[wallT, h, d]} />
-        <meshStandardMaterial color="#2b528c" roughness={0.55} transparent opacity={0.88} />
+        <meshStandardMaterial color={wallColor} emissive={emissive} emissiveIntensity={emissiveIntensity} roughness={0.55} transparent opacity={0.88} />
       </mesh>
       {/* Front & back walls */}
       <mesh position={[cx, cy, b.minZ + wallT / 2]} castShadow>
         <boxGeometry args={[w, h, wallT]} />
-        <meshStandardMaterial color="#2b528c" roughness={0.55} transparent opacity={0.88} />
+        <meshStandardMaterial color={wallColor} emissive={emissive} emissiveIntensity={emissiveIntensity} roughness={0.55} transparent opacity={0.88} />
       </mesh>
       <mesh position={[cx, cy, b.maxZ - wallT / 2]} castShadow>
         <boxGeometry args={[w, h, wallT]} />
-        <meshStandardMaterial color="#2b528c" roughness={0.55} transparent opacity={0.88} />
+        <meshStandardMaterial color={wallColor} emissive={emissive} emissiveIntensity={emissiveIntensity} roughness={0.55} transparent opacity={0.88} />
       </mesh>
       {/* Dividers */}
       {[-10, 0, 10].map((dz) => (
         <mesh key={dz} position={[cx, cy, cz + dz]}>
           <boxGeometry args={[w - 0.8, h * 0.8, 0.3]} />
-          <meshStandardMaterial color="#1e3a5f" roughness={0.6} />
+          <meshStandardMaterial color={baseColor} emissive={emissive} emissiveIntensity={emissiveIntensity * 0.7} roughness={0.6} />
         </mesh>
       ))}
     </group>
@@ -164,6 +169,7 @@ interface DishwasherTubProps {
   anySprayBlocked: boolean;
   showSubtleClearance: boolean;
   prongWarn?: boolean;
+  basketWarn?: boolean;
   bottomChildren: ReactNode;
   topChildren: ReactNode;
 }
@@ -174,6 +180,7 @@ export function DishwasherTub({
   anySprayBlocked,
   showSubtleClearance,
   prongWarn,
+  basketWarn,
   bottomChildren,
   topChildren,
 }: DishwasherTubProps) {
@@ -342,7 +349,7 @@ export function DishwasherTub({
       {/* Animated Bottom Rack Group */}
       <group ref={bottomRef}>
         <WireRack rackId="bottom" active={!isClosedForWash && activeRack === "bottom"} prongWarn={Boolean(prongWarn && activeRack === "bottom")} />
-        <SilverwareBasket />
+        <SilverwareBasket warn={basketWarn} />
         {bottomChildren}
       </group>
 

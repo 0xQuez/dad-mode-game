@@ -21,7 +21,7 @@ describe("solid rack prongs", () => {
   it("rejects an upright (mouth-up) bowl placed over a bottom-rack prong without floating it", () => {
     const load = new Load([{ id: "bowl", archetype: "bowl" }]);
     // Bottom-rack front-right prongs sit at x = 9.875, 14.875 and z = 4.375, 10.625, 16.875, 23.125
-    const overProng = load.preview({ itemId: "bowl", orientation: "mouthUp", rack: "bottom", x: 10, z: 10 });
+    const overProng = load.preview({ itemId: "bowl", orientation: "mouthUp", rack: "bottom", x: 9, z: 10 });
     expect(overProng.ok).toBe(false);
     expect(overProng.reason).toBe("prongCollision");
     expect(overProng.message).toMatch(/prong/i);
@@ -61,5 +61,41 @@ describe("solid rack prongs", () => {
     const rimOnProng = load.preview({ itemId: "m1", orientation: "upsideDown", rack: "top", x: 10.0, z: 5.625 });
     expect(rimOnProng.ok).toBe(false);
     expect(rimOnProng.reason).toBe("prongCollision");
+  });
+});
+
+describe("solid silverware basket", () => {
+  it("marks basket voxels directly from DISHWASHER.basket", () => {
+    const load = new Load([]);
+    const g = load.grid;
+    const b = DISHWASHER.basket;
+    let count = 0;
+    for (const v of g.basket) count += v;
+    expect(count).toBeGreaterThan(0);
+
+    const [gx, gz] = g.columnAt((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2);
+    const gy = Math.ceil((b.floorY - g.origin[1]) / g.s);
+    expect(g.basket[g.idx(gx, gy, gz)]).toBe(1);
+  });
+
+  it("rejects a bowl on edge that overlaps the silverware basket and does not float it on top", () => {
+    const load = new Load([{ id: "bowl", archetype: "bowl" }]);
+    // Basket starts at x = 17.5 on the bottom rack; a bowl on edge at x = 16 overlaps it.
+    const hit = load.preview({ itemId: "bowl", orientation: "side", rack: "bottom", x: 16, z: 0 });
+    expect(hit.ok).toBe(false);
+    expect(hit.reason).toBe("basketCollision");
+    expect(hit.message).toMatch(/silverware basket/i);
+
+    // Placing directly over the basket (inside rack bounds) must also fail rather than floating on top of it
+    const load2 = new Load([{ id: "r1", archetype: "ramekin" }]);
+    const over = load2.preview({ itemId: "r1", orientation: "upright", rack: "bottom", x: 21.5, z: 0 });
+    expect(over.ok).toBe(false);
+    expect(over.reason).toBe("basketCollision");
+  });
+
+  it("still allows silverware to be placed inside the silverware basket", () => {
+    const load = new Load([{ id: "f1", archetype: "silverware" }]);
+    const ok = load.place({ itemId: "f1", orientation: "flat", rack: "bottom", x: 21.5, z: 0 });
+    expect(ok.ok).toBe(true);
   });
 });

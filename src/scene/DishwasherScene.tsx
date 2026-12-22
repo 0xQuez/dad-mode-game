@@ -127,6 +127,7 @@ export function DishwasherScene({
           anySprayBlocked={anySprayBlocked}
           showSubtleClearance={showSubtleClearance}
           prongWarn={ghostPreview?.reason === "prongCollision"}
+          basketWarn={ghostPreview?.reason === "basketCollision"}
           bottomChildren={
             <>
               {renderPlacedOnRack("bottom")}

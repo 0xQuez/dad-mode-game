@@ -153,6 +153,7 @@ export type PlacementFailure =
   | "outOfBounds"
   | "collision"
   | "prongCollision"
+  | "basketCollision"
   | "noRoom";
 
 export interface PlacementRequest {

@@ -28,6 +28,7 @@ function statusBadge(preview: PlacementResult | null): { text: string; tone: "ok
     if (preview.nestedIn || preview.hosts.length > 0) return { text: "Valid · Hollow Nest!", tone: "ok" };
     return { text: "Valid", tone: "ok" };
   }
+  if (preview.reason === "basketCollision") return { text: "Hits silverware basket", tone: "bad" };
   if (preview.reason === "prongCollision") return { text: "Hits rack prong", tone: "bad" };
   if (preview.reason === "collision") return { text: "Overlap", tone: "bad" };
   if (preview.reason === "outOfBounds") return { text: "Outside rack", tone: "bad" };

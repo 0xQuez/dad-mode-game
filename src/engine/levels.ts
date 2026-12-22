@@ -30,8 +30,8 @@ export const LEVELS: LevelSpec[] = [
         placements: [
           p("pot", "upsideDown", -8, -6),
           p("bowl", "upsideDown", -12, 14),
-          p("s1", "upright", 10, 7),
-          p("s2", "upright", 10, 13),
+          p("s1", "upright", 9, 7),
+          p("s2", "upright", 9, 13),
         ],
       },
       dadApproved: {
@@ -99,8 +99,8 @@ export const LEVELS: LevelSpec[] = [
         placements: [
           p("pot", "upsideDownBack", -14, 10),
           p("bowl", "upsideDown", -16, -15),
-          p("d1", "upright", 8, 7),
-          p("d2", "upright", 8, 13),
+          p("d1", "upright", 6, 7),
+          p("d2", "upright", 6, 13),
           p("s1", "upright", 8, -15),
           p("s2", "upright", 8, -9),
           p("m1", "upright", -20, -4),
@@ -181,8 +181,8 @@ export const LEVELS: LevelSpec[] = [
           p("bowl", "upsideDown", -16, 16),
           p("f1", "flat", 21.5, -8),
           p("f2", "flat", 21.5, 10),
-          p("d1", "upright", 9, 7),
-          p("d2", "upright", 9, 13),
+          p("d1", "upright", 6, 7),
+          p("d2", "upright", 6, 13),
           p("s1", "upright", 9, -15),
           p("m1", "upright", 0, -19),
           p("g1", "upright", -2, 19),
@@ -193,7 +193,7 @@ export const LEVELS: LevelSpec[] = [
       dadApproved: {
         label: "Sheet on edge, bowl nested in the pot, skillet on its side, small items up top, silverware in the basket",
         placements: [
-          p("sheet", "upright", 2, -21),
+          p("sheet", "upright", -2, -22),
           p("bowl", "upsideDown", -4, -4),
           p("pot", "upsideDown", -4, -4),
           p("pan", "sideLeft", -22, -7),
