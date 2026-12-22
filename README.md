@@ -16,7 +16,7 @@ Runs in desktop and mobile browsers from a single link. Purely client-side (`loc
 
 - **Orbit / Zoom:** 1-finger or left-drag orbits, pinch/wheel zooms when no dish is selected.
 - **Place a dish:** Tap any dish in the tray (or tap a placed dish in 3D) to enter Placement Mode. Drag on the active rack to move the sticky ghost, then tap **Place** (`Enter` / `Space`).
-- **Orient:** `Rotate 90°` (`R`), `Tilt / Flip` (`F`), `Switch Rack` (Bottom / Top), `Remove` (`Backspace`/`Delete`), `Cancel` (`Esc`).
+- **Orient:** `Rotate` cycles the dish through its natural poses (`R`, `E` or right-click; `Q` or `Shift+R` to go back). The `X / Y / Z` ±90° controls are under `Fine-tune`. `Switch Rack` (Bottom / Top, `Tab`), `Remove` (`Backspace`/`Delete`), `Cancel` (`Esc`).
 - **Camera & X-Ray:** `3/4` (`1`), `Top` (`2`), `Side` (`3`), and `X-Ray` to inspect the live 1.25 cm voxel shells & hollow cavities.
 
 ## Develop

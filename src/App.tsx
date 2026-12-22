@@ -30,22 +30,28 @@ export default function App() {
       if (g.levelDrawerOpen || g.washResult) return;
       if (g.selection) {
         const k = e.key.toLowerCase();
-        if (k === "w" || (k === "x" && !e.shiftKey)) {
+        if (k === "r" || k === "e") {
+          e.preventDefault();
+          g.cyclePose(e.shiftKey ? -1 : 1);
+        } else if (k === "q") {
+          e.preventDefault();
+          g.cyclePose(-1);
+        } else if (k === "w" || (k === "x" && !e.shiftKey)) {
           e.preventDefault();
           g.rotateAxis("x", 1);
         } else if (k === "s" || (k === "x" && e.shiftKey)) {
           e.preventDefault();
           g.rotateAxis("x", -1);
-        } else if (k === "d" || k === "r" || (k === "y" && !e.shiftKey)) {
+        } else if (k === "d" || (k === "y" && !e.shiftKey)) {
           e.preventDefault();
           g.rotateAxis("y", 1);
         } else if (k === "a" || (k === "y" && e.shiftKey)) {
           e.preventDefault();
           g.rotateAxis("y", -1);
-        } else if (k === "e" || (k === "z" && !e.shiftKey)) {
+        } else if (k === "z" && !e.shiftKey) {
           e.preventDefault();
           g.rotateAxis("z", 1);
-        } else if (k === "q" || (k === "z" && e.shiftKey)) {
+        } else if (k === "z" && e.shiftKey) {
           e.preventDefault();
           g.rotateAxis("z", -1);
         } else if (e.key === "Tab") {
@@ -67,6 +73,20 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [g]);
+
+  // Right-click on the scene steps to the next pose (Shift+right-click: previous).
+  const canCycle = Boolean(g.selection) && !g.levelDrawerOpen && !g.washResult;
+  const cyclePose = g.cyclePose;
+  useEffect(() => {
+    if (!canCycle) return;
+    const onContextMenu = (e: MouseEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest(".scene-canvas-wrap")) return;
+      e.preventDefault();
+      cyclePose(e.shiftKey ? -1 : 1);
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, [canCycle, cyclePose]);
 
   return (
     <div className="app-shell">
@@ -113,7 +133,7 @@ export default function App() {
           {g.washPhase === "washing"
             ? "Running wash cycle…"
             : g.selection
-              ? "Drag to position · X / Y / Z to rotate 90° · Tap Place"
+              ? "Drag to position · Rotate (R / right-click) for the next pose · Tap Place"
               : g.level.teaches}
         </div>
       </main>
@@ -129,6 +149,7 @@ export default function App() {
           anySprayBlocked={g.anySprayBlocked}
           washPhase={g.washPhase}
           onRotateAxis={g.rotateAxis}
+          onCyclePose={g.cyclePose}
           onSwitchRack={g.switchRack}
           onConfirmPlace={g.confirmPlace}
           onRemove={g.removeSelected}

@@ -562,3 +562,71 @@
 @media (max-width: 640px) {
   .stage-hint { bottom: auto; top: 8px; max-width: calc(100% - 16px); }
 }
+
+/* Rotate cycle control (recommendation 1) */
+.rotate-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.btn-rotate {
+  flex: 1;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 12px;
+  background: #2563eb;
+  color: #eff6ff;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  touch-action: manipulation;
+}
+.btn-rotate:hover { background: #3b82f6; }
+.btn-rotate:active { transform: scale(0.98); }
+.btn-rotate-icon { font-size: 22px; line-height: 1; }
+.btn-rotate-keys {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(239, 246, 255, 0.5);
+  opacity: 0.85;
+}
+.btn-rotate-back {
+  width: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+  font-size: 22px;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+.btn-rotate-back:hover { background: #273549; }
+.btn-finetune {
+  padding: 0 12px;
+  border-radius: 12px;
+  background: transparent;
+  border: 1px dashed #475569;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.btn-finetune:hover, .btn-finetune.open { color: #f1f5f9; background: #1e293b; }
+@media (max-width: 480px) {
+  .btn-rotate-keys { display: none; }
+  .btn-finetune { padding: 0 8px; }
+}
+/* On phones the Dirty Dishes strip overlaps the top of the dock, so opening
+   Fine-tune swaps out the Rotate row instead of stacking above it. This keeps
+   the dock the same height as before and the axis buttons tappable. */
+@media (max-width: 640px) {
+  .control-dock.fine-tune-open .btn-rotate,
+  .control-dock.fine-tune-open .btn-rotate-back { display: none; }
+  .control-dock.fine-tune-open .btn-finetune { flex: 1; min-height: 48px; }
+}
