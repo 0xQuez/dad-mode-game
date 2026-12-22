@@ -2,6 +2,7 @@ import type {
   ContainerSpec,
   GridCoord,
   ItemArchetype,
+  LeanAxis,
   PlacementRequest,
   PlacementResult,
   PlacedItem,
@@ -10,7 +11,7 @@ import type {
   Vec3,
   VoxelMask,
 } from "./types";
-import { defaultOrientation, getMask, isOrientation } from "./voxelizer";
+import { defaultOrientation, getMask, isOrientation, standingPlateLeanAxis } from "./voxelizer";
 
 // Cell values in the occupancy grid.
 export const CELL_EMPTY = 0;
@@ -258,30 +259,37 @@ export class VoxelGrid {
     };
   }
 
-  /**
-   * Evaluate dropping an item at (x, z) on a rack without committing.
-   * Gravity settle: scan candidate anchor heights from the rack floor upward and
-   * take the LOWEST height where every shell voxel is inside the rack and free.
-   * Taking the lowest valid height is what lets a bowl slide in under an
-   * already-placed upside-down pot instead of landing on top of it.
-   */
-  preview(req: PlacementRequest): PlacementResult {
-    const rec = this.itemRecord(req.itemId);
-    if (!rec) return this.fail(req, "unknownItem", `Unknown item ${req.itemId}.`);
-    const orientation = req.orientation || defaultOrientation(rec.archetype);
-    const r = { ...req, orientation };
-    if (!isOrientation(rec.archetype, orientation))
-      return this.fail(r, "unknownOrientation", `${rec.archetype} has no orientation "${orientation}".`);
-    const rack = this.container.racks[req.rack];
-    if (!rack) return this.fail(r, "outOfBounds", `Unknown rack ${req.rack}.`);
-    const mask = getMask(rec.archetype, orientation);
-    const [ax, az] = this.columnAt(req.x, req.z);
+  /** Candidate forward-lean angles (degrees) tried in order for standing plates. */
+  static readonly PLATE_LEAN_CANDIDATES: readonly number[] = [20, 18, 16, 14, 12, 8];
 
-    const own = this.entries.get(req.itemId);
-    const ownValue = own ? this.items.findIndex((i) => i.itemId === req.itemId) + 1 : -1;
-    const avoid = new Set<number>();
-    for (const c of req.avoidCells ?? []) if (this.inGrid(c[0], c[1], c[2])) avoid.add(this.idx(c[0], c[1], c[2]));
+  /** True if at least one shell voxel rests on the rack floor or directly atop another dish. */
+  private isSupportedFromBelow(rack: RackSpec, mask: VoxelMask, anchor: GridCoord, ownValue: number): boolean {
+    const floorGy = Math.ceil((rack.floorY - this.origin[1]) / this.s - 1e-9);
+    for (let n = 0; n < mask.shell.length; n += 3) {
+      const gx = anchor[0] + mask.shell[n];
+      const gy = anchor[1] + mask.shell[n + 1];
+      const gz = anchor[2] + mask.shell[n + 2];
+      if (gy <= floorGy) return true;
+      if (this.inGrid(gx, gy - 1, gz)) {
+        const below = this.occupancy[this.idx(gx, gy - 1, gz)];
+        if (below !== CELL_EMPTY && below !== ownValue) return true;
+      }
+    }
+    return false;
+  }
 
+  private evalMask(
+    r: PlacementRequest,
+    rec: ItemRecord,
+    rack: RackSpec,
+    mask: VoxelMask,
+    ax: number,
+    az: number,
+    ownValue: number,
+    avoid: Set<number>,
+    leanDeg: number,
+    leanAxis: LeanAxis | null,
+  ): PlacementResult {
     let sawInside = false;
     let sawCollision = false;
     let sawProng = false;
@@ -305,7 +313,10 @@ export class VoxelGrid {
         }
         const id = this.idx(gx, gy, gz);
         if (this.prongs[id] === 1) {
-          prongHit = true;
+          // A leaning plate is supported by resting against the top of the front prong (y >= 3.75 cm),
+          // while its base (mask gy < 3) must still sit cleanly between prongs.
+          const restingOnProngTip = leanAxis !== null && leanDeg > 0 && mask.shell[n + 1] >= 3;
+          if (!restingOnProngTip) prongHit = true;
         }
         if (blockBasket && this.basket[id] === 1) {
           basketHit = true;
@@ -337,7 +348,9 @@ export class VoxelGrid {
         hits.forEach((h) => collided.add(h));
         continue;
       }
-      return this.describe(r, rec.archetype, mask, [ax, ay, az]);
+      const anchor: GridCoord = [ax, ay, az];
+      if (!this.isSupportedFromBelow(rack, mask, anchor, ownValue)) continue;
+      return this.describe(r, rec.archetype, mask, anchor, leanDeg, leanAxis);
     }
 
     if (!sawInside)
@@ -355,7 +368,54 @@ export class VoxelGrid {
     });
   }
 
-  private describe(req: PlacementRequest, archetype: ItemArchetype, mask: VoxelMask, anchor: GridCoord): PlacementResult {
+  /**
+   * Evaluate dropping an item at (x, z) on a rack without committing.
+   * Gravity settle:
+   *  - Every dish settles to the LOWEST supported height (rack floor or another dish, no floating).
+   *  - Standing plates cannot balance vertically: they settle by leaning forward (+z)
+   *    at the largest natural lean angle that fits without colliding with a prong, wall,
+   *    or the dish ahead, producing a deterministic cascade.
+   */
+  preview(req: PlacementRequest): PlacementResult {
+    const rec = this.itemRecord(req.itemId);
+    if (!rec) return this.fail(req, "unknownItem", `Unknown item ${req.itemId}.`);
+    const orientation = req.orientation || defaultOrientation(rec.archetype);
+    const r = { ...req, orientation };
+    if (!isOrientation(rec.archetype, orientation))
+      return this.fail(r, "unknownOrientation", `${rec.archetype} has no orientation "${orientation}".`);
+    const rack = this.container.racks[req.rack];
+    if (!rack) return this.fail(r, "outOfBounds", `Unknown rack ${req.rack}.`);
+    const [ax, az] = this.columnAt(req.x, req.z);
+
+    const own = this.entries.get(req.itemId);
+    const ownValue = own ? this.items.findIndex((i) => i.itemId === req.itemId) + 1 : -1;
+    const avoid = new Set<number>();
+    for (const c of req.avoidCells ?? []) if (this.inGrid(c[0], c[1], c[2])) avoid.add(this.idx(c[0], c[1], c[2]));
+
+    const leanAxis = standingPlateLeanAxis(rec.archetype, orientation);
+    if (leanAxis) {
+      let lastFail: PlacementResult | null = null;
+      for (const deg of VoxelGrid.PLATE_LEAN_CANDIDATES) {
+        const mask = getMask(rec.archetype, orientation, deg);
+        const res = this.evalMask(r, rec, rack, mask, ax, az, ownValue, avoid, deg, leanAxis);
+        if (res.ok) return res;
+        lastFail = res;
+      }
+      return lastFail!;
+    }
+
+    const mask = getMask(rec.archetype, orientation, 0);
+    return this.evalMask(r, rec, rack, mask, ax, az, ownValue, avoid, 0, null);
+  }
+
+  private describe(
+    req: PlacementRequest,
+    archetype: ItemArchetype,
+    mask: VoxelMask,
+    anchor: GridCoord,
+    leanDeg: number,
+    leanAxis: LeanAxis | null,
+  ): PlacementResult {
     const shell = this.maskCellsAt(mask, anchor, "shell");
     const sprayHit = shell.some((c) => this.spray[this.idx(c[0], c[1], c[2])] === 1);
     const { nestedIn, hosts } = this.nestingAt(req.itemId, mask, anchor);
@@ -376,6 +436,8 @@ export class VoxelGrid {
       collidesWith: [],
       nestedIn,
       hosts,
+      leanDeg,
+      leanAxis,
     };
   }
 
@@ -409,7 +471,7 @@ export class VoxelGrid {
     if (!res.ok || !res.anchor) return res;
     if (this.entries.has(req.itemId)) this.remove(req.itemId);
     const rec = this.itemRecord(req.itemId)!;
-    const mask = getMask(rec.archetype, res.orientation);
+    const mask = getMask(rec.archetype, res.orientation, res.leanDeg ?? 0);
     const value = this.items.findIndex((i) => i.itemId === req.itemId) + 1;
     for (const c of this.maskCellsAt(mask, res.anchor, "shell")) this.occupancy[this.idx(c[0], c[1], c[2])] = value;
     this.entries.set(req.itemId, {
@@ -421,6 +483,8 @@ export class VoxelGrid {
         rack: req.rack,
         anchor: res.anchor,
         sprayWandBlocked: res.sprayWandBlocked,
+        leanDeg: res.leanDeg ?? 0,
+        leanAxis: res.leanAxis ?? null,
       },
     });
     return res;

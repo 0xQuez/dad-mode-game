@@ -18,6 +18,7 @@ import {
   getPoseMatrix,
   type GridCoord,
   type ItemArchetype,
+  type LeanAxis,
   type Vec3,
 } from "../engine";
 
@@ -29,6 +30,8 @@ export interface ItemMeshProps {
   orientation: string;
   pivot: Vec3;
   anchor?: GridCoord | null;
+  leanDeg?: number;
+  leanAxis?: LeanAxis | null;
   mode: ItemVisualMode;
   sprayBlocked?: boolean;
   selected?: boolean;
@@ -327,12 +330,14 @@ function VoxelOverlay({
   archetype,
   orientation,
   anchor,
+  leanDeg = 0,
 }: {
   archetype: ItemArchetype;
   orientation: string;
   anchor: GridCoord;
+  leanDeg?: number;
 }) {
-  const mask = useMemo(() => getMask(archetype, orientation), [archetype, orientation]);
+  const mask = useMemo(() => getMask(archetype, orientation, leanDeg), [archetype, orientation, leanDeg]);
   const shellRef = useRef<THREE.InstancedMesh>(null);
   const cavityRef = useRef<THREE.InstancedMesh>(null);
   const origin = DISHWASHER.interior.min;
@@ -396,6 +401,8 @@ export function ItemMesh({
   orientation,
   pivot,
   anchor,
+  leanDeg = 0,
+  leanAxis = null,
   mode,
   sprayBlocked,
   selected,
@@ -403,6 +410,7 @@ export function ItemMesh({
   onSelect,
 }: ItemMeshProps) {
   const outerRef = useRef<THREE.Group>(null);
+  const leanRef = useRef<THREE.Group>(null);
   const rotRef = useRef<THREE.Group>(null);
   const targetPos = useRef(new THREE.Vector3(pivot[0], pivot[1], pivot[2]));
   const initialized = useRef(false);
@@ -426,17 +434,24 @@ export function ItemMesh({
     return new THREE.Quaternion().setFromRotationMatrix(mat4);
   }, [archetype, orientation]);
 
+  const targetLeanX = leanAxis === "x" ? (leanDeg * Math.PI) / 180 : 0;
+  const targetLeanZ = leanAxis === "z" ? -(leanDeg * Math.PI) / 180 : 0;
+
   useFrame((_, dt) => {
     const k = 1 - Math.exp(-Math.min(dt, 0.05) * 16);
     if (outerRef.current) {
       outerRef.current.position.lerp(targetPos.current, k);
+    }
+    if (leanRef.current) {
+      leanRef.current.rotation.x = THREE.MathUtils.lerp(leanRef.current.rotation.x, targetLeanX, k);
+      leanRef.current.rotation.z = THREE.MathUtils.lerp(leanRef.current.rotation.z, targetLeanZ, k);
     }
     if (rotRef.current) {
       rotRef.current.quaternion.slerp(poseQuat, k);
     }
   });
 
-  const mask = useMemo(() => getMask(archetype, orientation), [archetype, orientation]);
+  const mask = useMemo(() => getMask(archetype, orientation, leanDeg), [archetype, orientation, leanDeg]);
   const gizmoCenter = useMemo<Vec3>(
     () => [
       mask.centerCm[0] - mask.pivot[0],
@@ -463,8 +478,14 @@ export function ItemMesh({
         onClick={handleClick}
         scale={selected ? 1.015 : 1}
       >
-        <group ref={rotRef}>
-          <CanonicalDish archetype={archetype} mode={mode} sprayBlocked={sprayBlocked} />
+        <group position={[0, -mask.pivot[1], 0]}>
+          <group ref={leanRef}>
+            <group position={[0, mask.pivot[1], 0]}>
+              <group ref={rotRef}>
+                <CanonicalDish archetype={archetype} mode={mode} sprayBlocked={sprayBlocked} />
+              </group>
+            </group>
+          </group>
         </group>
 
         {/* 3-axis center gizmo shown on the active ghost so X/Y/Z turns are immediately clear */}
@@ -506,7 +527,7 @@ export function ItemMesh({
       </group>
 
       {voxelXRay && anchor && (
-        <VoxelOverlay archetype={archetype} orientation={orientation} anchor={anchor} />
+        <VoxelOverlay archetype={archetype} orientation={orientation} anchor={anchor} leanDeg={leanDeg} />
       )}
     </group>
   );

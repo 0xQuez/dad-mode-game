@@ -55,6 +55,8 @@ export function DishwasherScene({
             orientation={v.req.orientation}
             pivot={v.result.pivot}
             anchor={v.result.anchor}
+            leanDeg={v.result.leanDeg}
+            leanAxis={v.result.leanAxis}
             mode="placed"
             sprayBlocked={v.result.sprayWandBlocked}
             voxelXRay={voxelXRay}
@@ -81,6 +83,8 @@ export function DishwasherScene({
         orientation={selection.orientation}
         pivot={pivot}
         anchor={ghostPreview?.ok ? ghostPreview.anchor : null}
+        leanDeg={ghostPreview?.ok ? ghostPreview.leanDeg : 0}
+        leanAxis={ghostPreview?.ok ? ghostPreview.leanAxis : null}
         mode={mode}
         selected
         voxelXRay={voxelXRay}

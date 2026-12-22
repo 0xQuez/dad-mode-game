@@ -40,6 +40,7 @@ export {
   getPoseMatrix,
   resolveOrientationMatrix,
   rotateOrientationAxis,
+  standingPlateLeanAxis,
   maskCells,
   defaultOrientation,
   isOrientation,

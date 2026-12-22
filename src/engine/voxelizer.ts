@@ -1,4 +1,4 @@
-import type { ArchetypeDims, GridCoord, ItemArchetype, OrientationPreset, Vec3, VoxelMask } from "./types";
+import type { ArchetypeDims, GridCoord, ItemArchetype, LeanAxis, OrientationPreset, Vec3, VoxelMask } from "./types";
 import { VOXEL_CM } from "./dishwasher";
 import {
   IDENTITY_M3,
@@ -245,6 +245,21 @@ export function rotateOrientationAxis(a: ItemArchetype, current: string, axis: A
   return matrixToOrientationId(rotateMatrix(cur, axis, dir));
 }
 
+/**
+ * Standing plates cannot balance vertically in a dishwasher: they lean forward
+ * (+z, around world +X) when facing front/back, or sideways (+x, around world -Z)
+ * when spun 90°. Returns null for flat plates and other archetypes.
+ */
+export function standingPlateLeanAxis(a: ItemArchetype, orientation: string): LeanAxis | null {
+  if (a !== "smallPlate" && a !== "dinnerPlate") return null;
+  const fwd = resolveOrientationMatrix(a, orientation);
+  if (!fwd) return null;
+  const normal = applyM3(fwd, [0, 1, 0]);
+  if (Math.abs(normal[2]) > 0.5) return "x";
+  if (Math.abs(normal[0]) > 0.5) return "z";
+  return null;
+}
+
 // Inside tests in the canonical frame. Each returns true if point p is in material.
 type Pred = (p: Vec3) => boolean;
 
@@ -405,7 +420,7 @@ function cellPoint(i: number, j: number, k: number, sx: number, sy: number, sz: 
   return [(i + sx) * s, (j + 0.5 + sy) * s, (k + sz) * s];
 }
 
-function rasterize(a: ItemArchetype, o: string): VoxelMask {
+function rasterize(a: ItemArchetype, o: string, leanDeg = 0): VoxelMask {
   const s = VOXEL_CM;
   const fwd = resolveOrientationMatrix(a, o);
   if (!fwd) throw new Error(`Unknown orientation ${o} for ${a}`);
@@ -427,6 +442,13 @@ function rasterize(a: ItemArchetype, o: string): VoxelMask {
 
   // Mouth-up saucepan: its handle rises straight up from the rim and reaches the
   // spray-wand clearance, rotated to whichever side canonical +z points in mask XZ.
+  const leanAxis = leanDeg > 0 ? standingPlateLeanAxis(a, o) : null;
+  const theta = leanAxis ? (leanDeg * Math.PI) / 180 : 0;
+  const cosT = Math.cos(theta);
+  const sinT = Math.sin(theta);
+  // Small upward offset so the tilted bottom rim rests cleanly at y >= 0
+  const leanLift = leanAxis ? (VOXEL_CM * 0.5) * sinT : 0;
+
   const range = Math.ceil((2 * e + 4) / s) + 2;
   const shell: GridCoord[] = [];
   const cavity: GridCoord[] = [];
@@ -439,7 +461,23 @@ function rasterize(a: ItemArchetype, o: string): VoxelMask {
           for (const sy of SUB)
             for (const sz of SUB) {
               const m = cellPoint(i, j, k, sx, sy, sz);
-              const c = applyM3(inv, [m[0], m[1] - lift, m[2]]);
+              let ux = m[0];
+              let uy = m[1] - leanLift;
+              let uz = m[2];
+              if (leanAxis === "x") {
+                // Inverse of +theta around +X (which leans top toward +z)
+                const ny = uy * cosT + uz * sinT;
+                const nz = -uy * sinT + uz * cosT;
+                uy = ny;
+                uz = nz;
+              } else if (leanAxis === "z") {
+                // Inverse of -theta around +Z (which leans top toward +x)
+                const nx = ux * cosT - uy * sinT;
+                const ny = ux * sinT + uy * cosT;
+                ux = nx;
+                uy = ny;
+              }
+              const c = applyM3(inv, [ux, uy - lift, uz]);
               if (shape.solid(c)) hitSolid = true;
               else if (shape.cavity(c)) hitCavity = true;
             }
@@ -497,12 +535,17 @@ function pack(a: ItemArchetype, o: string, shell: GridCoord[], cavity: GridCoord
 
 const cache = new Map<string, VoxelMask>();
 
-export function getMask(archetype: ItemArchetype, orientation: string = defaultOrientation(archetype)): VoxelMask {
-  const k = `${archetype}|${orientation}`;
+export function getMask(
+  archetype: ItemArchetype,
+  orientation: string = defaultOrientation(archetype),
+  leanDeg = 0,
+): VoxelMask {
+  const deg = Math.max(0, Math.round(leanDeg));
+  const k = `${archetype}|${orientation}|${deg}`;
   let m = cache.get(k);
   if (!m) {
     if (!isOrientation(archetype, orientation)) throw new Error(`Unknown orientation ${orientation} for ${archetype}`);
-    m = rasterize(archetype, orientation);
+    m = rasterize(archetype, orientation, deg);
     cache.set(k, m);
   }
   return m;

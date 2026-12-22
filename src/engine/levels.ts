@@ -97,8 +97,8 @@ export const LEVELS: LevelSpec[] = [
       passable: {
         label: "Everything spread across the bottom rack",
         placements: [
-          p("pot", "upsideDownBack", -14, 10),
-          p("bowl", "upsideDown", -16, -15),
+          p("pot", "upsideDown", -14, -10),
+          p("bowl", "upsideDown", -16, 16),
           p("d1", "upright", 6, 7),
           p("d2", "upright", 6, 13),
           p("s1", "upright", 8, -15),
@@ -185,7 +185,7 @@ export const LEVELS: LevelSpec[] = [
           p("d2", "upright", 6, 13),
           p("s1", "upright", 9, -15),
           p("m1", "upright", 0, -19),
-          p("g1", "upright", -2, 19),
+          p("g1", "upright", -21, 19),
           p("r1", "upright", 3, -2),
           p("pan", "upsideDown", -12, -10),
         ],

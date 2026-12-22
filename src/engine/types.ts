@@ -6,6 +6,7 @@ export type Vec3 = readonly [number, number, number];
 export type GridCoord = readonly [number, number, number];
 
 export type RackId = "bottom" | "top";
+export type LeanAxis = "x" | "z";
 export type ZoneId = "bottomRack" | "topRack" | "silverwareBasket";
 
 export type ItemArchetype =
@@ -143,6 +144,10 @@ export interface PlacedItem {
   /** Anchor cell in grid coordinates. */
   anchor: GridCoord;
   sprayWandBlocked: boolean;
+  /** Deterministic gravity settle lean in degrees (0 when upright/flat). */
+  leanDeg?: number;
+  /** World axis around which the item leans ("x" tilts top toward +z; "z" tilts top toward +x). */
+  leanAxis?: LeanAxis | null;
 }
 
 export type PlacementFailure =
@@ -191,6 +196,10 @@ export interface PlacementResult {
   nestedIn: string | null;
   /** Ids of items occupying this item's enclosed cavity, if any. */
   hosts: string[];
+  /** Deterministic gravity settle lean in degrees (0 when not leaning). */
+  leanDeg?: number;
+  /** World axis around which the item leans. */
+  leanAxis?: LeanAxis | null;
 }
 
 export interface NestedPair {
