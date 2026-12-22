@@ -22,7 +22,7 @@ export const LEVELS: LevelSpec[] = [
     index: 1,
     name: "Sunday Basics",
     blurb: "A saucepan, a bowl and two small plates. Everything fits easily; fitting it well is the puzzle.",
-    teaches: "Orientation and hollow nesting: an upside-down saucepan can hold the bowl.",
+    teaches: "Give each dish room to get clean; plates go on the top rack. Optional trick: an upside-down saucepan can hold the bowl.",
     items: items(["pot", "saucepan"], ["bowl", "bowl"], ["s1", "smallPlate"], ["s2", "smallPlate"]),
     solutions: {
       passable: {

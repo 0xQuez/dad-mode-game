@@ -232,6 +232,10 @@ export interface ScoreBreakdown {
   baseScore: number;
   totalScore: number;
   components: ScoreComponents;
+  /** Weights actually applied to the components (sum to 1); space and nesting fade out for light loads. */
+  weights?: ScoreComponents;
+  /** 0 = sparse load (space/nesting not scored), 1 = crowded load (full weight). */
+  crowding?: number;
   /** Bottom-rack floor area used, cm², counting nested items once. */
   bottomFootprintCm2: number;
   sprayWandBlocked: boolean;

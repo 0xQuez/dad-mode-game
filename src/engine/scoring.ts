@@ -1,5 +1,6 @@
 import type { ItemArchetype, NestedPair, Rank, ScoreBreakdown, ZoneId } from "./types";
 import { preferredZone } from "./dishwasher";
+import { defaultOrientation, getMask } from "./voxelizer";
 import { NEST_MIN_CELLS, NEST_MIN_GUEST_FRACTION, VoxelGrid } from "./voxelGrid";
 
 /**
@@ -23,6 +24,47 @@ export const RANKS: { min: number; rank: Rank }[] = [
 ];
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * Load density = the dishes' combined default footprint divided by the floor area of
+ * both racks. Space efficiency and nesting only matter once a load is crowded:
+ * at or below SPARSE_DENSITY they carry no weight (a light load scores best by giving
+ * every dish room to get clean), and from DENSE_DENSITY upward they count fully.
+ */
+export const SPARSE_DENSITY = 0.24;
+export const DENSE_DENSITY = 0.28;
+
+export function loadDensity(grid: VoxelGrid): number {
+  let footprint = 0;
+  for (const it of grid.allItems()) {
+    const m = getMask(it.archetype, defaultOrientation(it.archetype));
+    const cols = new Set<number>();
+    for (let n = 0; n < m.shell.length; n += 3) cols.add(m.shell[n] * 4096 + m.shell[n + 2]);
+    footprint += cols.size * grid.s * grid.s;
+  }
+  let capacity = 0;
+  for (const r of Object.values(grid.container.racks)) capacity += (r.maxX - r.minX) * (r.maxZ - r.minZ);
+  return capacity > 0 ? footprint / capacity : 1;
+}
+
+/** 0 for a sparse load, 1 for a crowded one, linear in between. */
+export function crowdingFactor(density: number): number {
+  return clamp((density - SPARSE_DENSITY) / (DENSE_DENSITY - SPARSE_DENSITY), 0, 1);
+}
+
+/** Blend component weights by crowding, keeping their total at 1. */
+export function effectiveWeights(crowding: number) {
+  const volume = WEIGHTS.volume * crowding;
+  const nesting = WEIGHTS.nesting * crowding;
+  const freed = WEIGHTS.volume + WEIGHTS.nesting - volume - nesting;
+  const base = WEIGHTS.zone + WEIGHTS.clearance;
+  return {
+    volume,
+    nesting,
+    zone: WEIGHTS.zone + (freed * WEIGHTS.zone) / base,
+    clearance: WEIGHTS.clearance + (freed * WEIGHTS.clearance) / base,
+  };
+}
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 function label(grid: VoxelGrid, id: string): string {
@@ -138,9 +180,9 @@ export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
   const nesting = totalShell === 0 ? 0 : Math.round(clamp((100 * nestedShell) / Math.max(1, nestingTarget), 0, 100));
 
   const clearance = blockers.length ? 0 : 100;
-  const dad = Math.round(
-    WEIGHTS.volume * volume + WEIGHTS.zone * zone + WEIGHTS.nesting * nesting + WEIGHTS.clearance * clearance,
-  );
+  const crowding = crowdingFactor(loadDensity(grid));
+  const w = effectiveWeights(crowding);
+  const dad = Math.round(w.volume * volume + w.zone * zone + w.nesting * nesting + w.clearance * clearance);
 
   const why: string[] = [];
   let rank: Rank;
@@ -167,9 +209,15 @@ export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
     multiplier = round1(1 + 2 * (dad / 100));
     rank = RANKS.find((r) => dad >= r.min)!.rank;
     tier = rank === "Dad-Approved" ? "dad-approved" : "passable";
-    why.push(
-      `Footprint: the load uses about ${Math.round(footprint)} cm² of the bottom rack (volume score ${volume}/100). Tipping bulky items on their side shrinks this.`,
-    );
+    if (crowding === 0) {
+      why.push(
+        `Spacing: this is a light load, so there is plenty of room. Giving each dish its own space so water can reach it is the smart play (bottom-rack footprint about ${Math.round(footprint)} cm²).`,
+      );
+    } else {
+      why.push(
+        `Footprint: the load uses about ${Math.round(footprint)} cm² of the bottom rack (volume score ${volume}/100). Tipping bulky items on their side shrinks this.`,
+      );
+    }
     if (zoneNotes.length) why.push(...zoneNotes.slice(0, 2));
     else why.push("Zone choice: every item is where it belongs, keeping prime bottom-rack space for bulky items.");
     if (pairs.length) {
@@ -177,6 +225,8 @@ export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
         why.push(
           `Hollow nesting: the ${label(grid, pr.guestId)} (${pr.guestId}) sits inside the enclosed cavity of the ${label(grid, pr.hostId)} (${pr.hostId}), so two items share one footprint.`,
         );
+    } else if (crowding === 0) {
+      why.push("Nesting: nothing is nested, and a light load doesn't need it. Nesting pays off once the racks get crowded.");
     } else {
       why.push("Nesting: nothing is tucked inside another item's hollow cavity. A bowl under an upside-down saucepan would share its footprint.");
     }
@@ -197,6 +247,8 @@ export function scoreLoad(grid: VoxelGrid): ScoreBreakdown {
     baseScore,
     totalScore: washPassed ? Math.round(baseScore * multiplier) : 0,
     components: { volume, zone, nesting, clearance },
+    weights: { ...w },
+    crowding,
     bottomFootprintCm2: Math.round(footprint),
     sprayWandBlocked: blockers.length > 0,
     sprayWandBlockedBy: blockers,

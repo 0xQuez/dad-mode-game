@@ -18,11 +18,14 @@ export function WashModal({
   const jammed = result.sprayWandBlocked;
   const dadApproved = result.rank === "Dad-Approved";
 
+  const w = result.weights ?? { volume: 0.35, zone: 0.3, nesting: 0.25, clearance: 0.1 };
+  const pct = (v: number) => Math.round(v * 100) + "%";
+  const light = result.crowding === 0;
   const bars = [
-    { label: "Volume", value: result.components.volume, weight: "35%" },
-    { label: "Zone Choice", value: result.components.zone, weight: "30%" },
-    { label: "Hollow Nesting", value: result.components.nesting, weight: "25%" },
-    { label: "Spray Clearance", value: result.components.clearance, weight: "10%" },
+    { label: "Volume", value: result.components.volume, weight: pct(w.volume), muted: light },
+    { label: "Zone Choice", value: result.components.zone, weight: pct(w.zone), muted: false },
+    { label: "Hollow Nesting", value: result.components.nesting, weight: pct(w.nesting), muted: light },
+    { label: "Spray Clearance", value: result.components.clearance, weight: pct(w.clearance), muted: false },
   ];
 
   const cardCls = ["modal-card", jammed && "is-jammed", !jammed && dadApproved && "is-dad"]
@@ -67,7 +70,7 @@ export function WashModal({
                 <div className="bar-label-row">
                   <span>{b.label}</span>
                   <span className="bar-num">
-                    {b.value}/100 <small>({b.weight})</small>
+                    {b.value}/100 <small>({b.muted ? "not scored · light load" : b.weight})</small>
                   </span>
                 </div>
                 <div className="bar-track">
