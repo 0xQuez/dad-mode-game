@@ -2,7 +2,9 @@ import { useEffect } from "react";
 import { useGameState } from "./state/useGameState";
 import { DishwasherScene } from "./scene/DishwasherScene";
 import { TopBar } from "./ui/TopBar";
-import { ItemTray } from "./ui/ItemTray";
+import { DirtyDishesPanel } from "./ui/DirtyDishesPanel";
+import type { ScreenPick } from "./scene/RackPicker";
+import { useCallback, useRef } from "react";
 import { ControlDock } from "./ui/ControlDock";
 import { WashModal } from "./ui/WashModal";
 import { LevelDrawer } from "./ui/LevelDrawer";
@@ -10,6 +12,11 @@ import "./App.css";
 
 export default function App() {
   const g = useGameState();
+  const pickRef = useRef<ScreenPick | null>(null);
+  const onPickReady = useCallback((pick: ScreenPick | null) => {
+    pickRef.current = pick;
+  }, []);
+  const pickAtScreen = useCallback((cx: number, cy: number) => pickRef.current?.(cx, cy) ?? null, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -88,6 +95,18 @@ export default function App() {
           anySprayBlocked={g.anySprayBlocked}
           onSelectPlaced={g.selectItem}
           onMoveGhost={g.moveGhost}
+          onPickReady={onPickReady}
+        />
+        <DirtyDishesPanel
+          items={g.level.items}
+          placedMap={g.placedMap}
+          selection={g.selection}
+          activeRack={g.activeRack}
+          disabled={g.washPhase === "washing"}
+          pickAtScreen={pickAtScreen}
+          onPickItem={g.selectItem}
+          onHoverAt={g.hoverGhostAt}
+          onCancel={g.cancelSelection}
         />
 
         <div className="stage-hint" aria-live="polite">
@@ -100,12 +119,6 @@ export default function App() {
       </main>
 
       <footer className="hud-footer">
-        <ItemTray
-          items={g.level.items}
-          placedMap={g.placedMap}
-          selection={g.selection}
-          onSelectItem={g.selectItem}
-        />
         <ControlDock
           activeRack={g.activeRack}
           selection={g.selection}

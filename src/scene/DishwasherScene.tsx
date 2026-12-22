@@ -12,6 +12,7 @@ import { DishwasherTub } from "./DishwasherTub";
 import { ItemMesh, type ItemVisualMode } from "./ItemMesh";
 import { InteractionLayer } from "./InteractionLayer";
 import { CameraRig } from "./CameraRig";
+import { RackPicker, type ScreenPick } from "./RackPicker";
 
 interface DishwasherSceneProps {
   placedVisuals: PlacedVisual[];
@@ -25,6 +26,7 @@ interface DishwasherSceneProps {
   anySprayBlocked: boolean;
   onSelectPlaced: (itemId: string) => void;
   onMoveGhost: (x: number, z: number) => void;
+  onPickReady?: (pick: ScreenPick | null) => void;
 }
 
 export function DishwasherScene({
@@ -39,6 +41,7 @@ export function DishwasherScene({
   anySprayBlocked,
   onSelectPlaced,
   onMoveGhost,
+  onPickReady,
 }: DishwasherSceneProps) {
   const [draggingItem, setDraggingItem] = useState(false);
 
@@ -156,6 +159,7 @@ export function DishwasherScene({
           }
         />
 
+        {onPickReady && <RackPicker onReady={onPickReady} />}
         <CameraRig
           preset={cameraPreset}
           trigger={cameraTrigger}

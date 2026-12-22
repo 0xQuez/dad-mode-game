@@ -169,7 +169,7 @@ function materialProps(mode: ItemVisualMode, baseColor: string, metalness: numbe
   };
 }
 
-function CanonicalDish({
+export function CanonicalDish({
   archetype,
   mode,
   sprayBlocked,
