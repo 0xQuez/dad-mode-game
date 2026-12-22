@@ -3,6 +3,7 @@ import {
   DISHWASHER,
   LEVELS,
   Load,
+  chooseAutoPose,
   defaultOrientation,
   type Axis,
   type ItemArchetype,
@@ -44,6 +45,8 @@ export interface ActiveSelection {
   x: number;
   z: number;
   wasPlaced: boolean;
+  /** True once the player used X/Y/Z: auto-orientation stops overriding until the rack changes. */
+  manualOrientation?: boolean;
 }
 
 export interface PlacedVisual {
@@ -81,6 +84,23 @@ function findInitialSpot(
   return fallback ?? { x: 0, z: 0 };
 }
 
+
+/**
+ * Pick up an unloaded dish: start on its suggested rack at the first natural pose
+ * (see chooseAutoPose) that fits somewhere sensible.
+ */
+function autoPickUp(
+  load: Load,
+  itemId: string,
+  archetype: ItemArchetype,
+  setActiveRack: (r: RackId) => void,
+): ActiveSelection {
+  const rack = suggestedRack(archetype);
+  const spot = findInitialSpot(load, itemId, archetype, defaultOrientation(archetype), rack);
+  const pose = chooseAutoPose(load, itemId, archetype, rack, spot.x, spot.z);
+  setActiveRack(rack);
+  return { itemId, archetype, orientation: pose.orientation, rack, x: spot.x, z: spot.z, wasPlaced: false, manualOrientation: false };
+}
 
 /**
  * After Rotate / Tilt / rack switch, keep the ghost where it is if that spot is
@@ -220,40 +240,63 @@ export function useGameState() {
           wasPlaced: true,
         });
       } else {
-        const rack = suggestedRack(spec.archetype);
-        const orientation = defaultOrientation(spec.archetype);
-        const spot = findInitialSpot(load, itemId, spec.archetype, orientation, rack);
-        setActiveRack(rack);
-        setSelection({
-          itemId,
-          archetype: spec.archetype,
-          orientation,
-          rack,
-          x: spot.x,
-          z: spot.z,
-          wasPlaced: false,
-        });
+        setSelection(autoPickUp(load, itemId, spec.archetype, setActiveRack));
       }
     },
     [level.items, load, placedMap, washPhase],
   );
 
-  const moveGhost = useCallback((x: number, z: number) => {
-    setSelection((cur) => {
-      if (!cur) return null;
-      const r = DISHWASHER.racks[cur.rack];
-      const cx = Math.max(r.minX, Math.min(r.maxX, x));
-      const cz = Math.max(r.minZ, Math.min(r.maxZ, z));
-      return { ...cur, x: Math.round(cx * 4) / 4, z: Math.round(cz * 4) / 4 };
-    });
-  }, []);
+  const moveGhost = useCallback(
+    (x: number, z: number) => {
+      setSelection((cur) => {
+        if (!cur) return null;
+        const r = DISHWASHER.racks[cur.rack];
+        const cx = Math.round(Math.max(r.minX, Math.min(r.maxX, x)) * 4) / 4;
+        const cz = Math.round(Math.max(r.minZ, Math.min(r.maxZ, z)) * 4) / 4;
+        if (cur.manualOrientation) return { ...cur, x: cx, z: cz };
+        const pose = chooseAutoPose(load, cur.itemId, cur.archetype, cur.rack, cx, cz);
+        return { ...cur, x: cx, z: cz, orientation: pose.orientation };
+      });
+    },
+    [load],
+  );
+
+  /**
+   * Hover/drop a dish at a screen-picked rack point (drag from the Dirty Dishes
+   * panel). Switches the active rack when the pointer is over the other rack and
+   * applies auto-orientation for that zone unless the player rotated manually.
+   */
+  const hoverGhostAt = useCallback(
+    (rack: RackId, x: number, z: number, itemId?: string) => {
+      if (washPhase === "washing") return;
+      setSelection((cur) => {
+        let sel = cur;
+        if (itemId && (!cur || cur.itemId !== itemId)) {
+          const spec = level.items.find((i) => i.id === itemId);
+          if (!spec || placedMap.has(itemId)) return cur;
+          sel = { itemId, archetype: spec.archetype, orientation: defaultOrientation(spec.archetype), rack, x, z, wasPlaced: false, manualOrientation: false };
+        }
+        if (!sel) return sel;
+        const rackChanged = sel.rack !== rack;
+        const r = DISHWASHER.racks[rack];
+        const cx = Math.round(Math.max(r.minX, Math.min(r.maxX, x)) * 4) / 4;
+        const cz = Math.round(Math.max(r.minZ, Math.min(r.maxZ, z)) * 4) / 4;
+        const manual = sel.manualOrientation && !rackChanged;
+        if (manual) return { ...sel, rack, x: cx, z: cz };
+        const pose = chooseAutoPose(load, sel.itemId, sel.archetype, rack, cx, cz);
+        return { ...sel, rack, x: cx, z: cz, orientation: pose.orientation, manualOrientation: false };
+      });
+      setActiveRack(rack);
+    },
+    [level.items, load, placedMap, washPhase],
+  );
 
   const rotateAxis = useCallback(
     (axis: Axis, dir: TurnDir = 1) => {
       setSelection((cur) => {
         if (!cur) return null;
         playClick();
-        const next = { ...cur, orientation: rotateOnAxis(cur.archetype, cur.orientation, axis, dir) };
+        const next = { ...cur, manualOrientation: true, orientation: rotateOnAxis(cur.archetype, cur.orientation, axis, dir) };
         return { ...next, ...keepOrNudge(load, next) };
       });
     },
@@ -266,8 +309,11 @@ export function useGameState() {
       const target = next ?? (curRack === "bottom" ? "top" : "bottom");
       setSelection((curSel) => {
         if (!curSel) return null;
-        const next = { ...curSel, rack: target };
-        return { ...next, ...keepOrNudge(load, next) };
+        let next: ActiveSelection = { ...curSel, rack: target, manualOrientation: false };
+        const nudged = keepOrNudge(load, next);
+        next = { ...next, ...nudged };
+        const pose = chooseAutoPose(load, next.itemId, next.archetype, target, next.x, next.z);
+        return { ...next, orientation: pose.orientation };
       });
       return target;
     });
@@ -426,6 +472,7 @@ export function useGameState() {
     selectLevel,
     selectItem,
     moveGhost,
+    hoverGhostAt,
     rotateAxis,
     switchRack,
     confirmPlace,

@@ -1,6 +1,7 @@
 import {
   applyM3,
   getPoseMatrix,
+  isSmallDish,
   rotateOrientationAxis,
   type Axis,
   type ItemArchetype,
@@ -40,7 +41,14 @@ export function isMetalArchetype(a: ItemArchetype): boolean {
 }
 
 export function suggestedRack(a: ItemArchetype): RackId {
-  if (a === "smallPlate" || a === "dinnerPlate" || a === "mug" || a === "tallGlass" || a === "ramekin") {
+  if (
+    a === "smallPlate" ||
+    a === "dinnerPlate" ||
+    a === "mug" ||
+    a === "tallGlass" ||
+    a === "ramekin" ||
+    (a === "bowl" && isSmallDish(a))
+  ) {
     return "top";
   }
   return "bottom";
