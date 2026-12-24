@@ -414,7 +414,7 @@ export function GameHud({
           style={{
             position: "fixed",
             left: "50%",
-            bottom: 146,
+            bottom: 92,
             transform: "translateX(-50%)",
             width: "100%",
             maxWidth: 420,
@@ -481,7 +481,7 @@ export function GameHud({
               {activeRack === "top" ? "↓ Bottom" : "↑ Top"}
             </button>
 
-            {placedCount > 0 && (
+            {placedCount > 0 && !allLoaded && (
               <button
                 type="button"
                 className={`btn-3d ${allLoaded ? "btn-green anim-pulse-gold" : "btn-white"}`}

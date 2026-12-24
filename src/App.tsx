@@ -163,7 +163,9 @@ export default function App() {
             onToggleExpanded={game.setInventoryExpanded}
             onSelectItem={game.selectItem}
             onPickupItem={game.pickupPlacedItem}
+            isFrontView={game.phase === "front"}
             onStartDrag={game.setDraggingItemId}
+            onRequestStartWash={game.requestStartWash}
           />
         </div>
       )}

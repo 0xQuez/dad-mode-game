@@ -282,3 +282,16 @@ button:focus-visible {
   72% { transform: translateX(4px); }
   100% { transform: translateX(0); }
 }
+
+@keyframes v6SlideUp {
+  0% { opacity: 0; transform: translateY(22px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes v6SheetIn {
+  0% { transform: translateY(100%); }
+  100% { transform: translateY(0); }
+}
+@keyframes v6SheetOut {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(100%); }
+}
