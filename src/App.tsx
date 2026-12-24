@@ -35,10 +35,8 @@ export default function App() {
     game.phase === "washing" ||
     game.phase === "score";
 
-  const hudArriveVisible =
-    game.phase === "transition" && transitionSample !== null && transitionSample.hudOpacity > 0.01;
-  const showPinnedTray =
-    game.phase === "front" || game.phase === "overhead" || hudArriveVisible;
+  const hudArriveVisible = false;
+  const showPinnedTray = game.phase === "front" || game.phase === "overhead";
 
   return (
     <main style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden" }}>

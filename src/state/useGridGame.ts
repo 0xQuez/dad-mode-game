@@ -407,12 +407,12 @@ export function useGridGame(): GridGameState {
   );
 
   const completeTransition = useCallback(() => {
-    setPhase((cur) => (cur === "transition" ? "front" : cur));
+    setPhase((cur) => (cur === "transition" ? "inventory" : cur));
   }, []);
 
   const skipTransition = useCallback(() => {
     sfx.playClick();
-    setPhase((cur) => (cur === "transition" ? "front" : cur));
+    setPhase((cur) => (cur === "transition" ? "inventory" : cur));
   }, []);
 
   const dismissInventoryIntro = useCallback(() => {

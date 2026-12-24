@@ -1,5 +1,4 @@
 import type { DishItem, GridPlacement } from "../engine/grid/types.ts";
-import { SinkBasin3D } from "../scene/SinkBasin3D.tsx";
 import { DishIcon } from "./DishIcon.tsx";
 
 interface DishGroup {
@@ -55,6 +54,11 @@ interface InventoryIntroProps {
   onOpenSettings: () => void;
 }
 
+/**
+ * Level-start inventory pane: shown right after picking a level and finishing (or skipping)
+ * the §16 transition. Lists all dirty dishes for the level grouped by type with counts and
+ * clear dish visuals, with "Let's load!" dismissing into the dishwasher front view (nothing selected).
+ */
 export function InventoryIntroScreen({
   levelIndex,
   levelName,
@@ -63,27 +67,36 @@ export function InventoryIntroScreen({
   onOpenSettings,
 }: InventoryIntroProps) {
   const groups = groupDirtyDishes(items);
+
   return (
     <section
+      data-level-inventory-pane="true"
+      aria-label="Level dirty dishes"
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 24,
+        zIndex: 28,
         display: "flex",
         flexDirection: "column",
-        background: "#c8f0ec",
+        alignItems: "center",
+        padding: "max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom))",
+        background:
+          "radial-gradient(circle at 50% 8%, #2eb5aa 0%, #209e95 54%, #177c75 100%)",
         overflowY: "auto",
       }}
     >
+      {/* Top bar */}
       <div
         style={{
+          width: "100%",
+          maxWidth: 460,
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          padding: "max(12px, env(safe-area-inset-top)) 16px 8px",
+          marginBottom: 14,
         }}
       >
-        <div className="hud-pill" style={{ padding: "7px 14px", fontSize: 14, fontWeight: 800 }}>
+        <div className="hud-pill" style={{ padding: "8px 15px", fontSize: 14, fontWeight: 800 }}>
           Level {levelIndex} · {levelName}
         </div>
         <button
@@ -97,55 +110,102 @@ export function InventoryIntroScreen({
         </button>
       </div>
 
-      {/* Real 3D rectangular sink basin */}
-      <div style={{ padding: "0 14px 12px", height: 240, flexShrink: 0 }}>
-        <SinkBasin3D />
-      </div>
-
-      {/* Bottom sheet */}
+      {/* Main clean inventory card */}
       <div
         style={{
-          flex: 1,
+          width: "100%",
+          maxWidth: 460,
+          margin: "auto 0",
           background: "#ffffff",
-          borderTopLeftRadius: 28,
-          borderTopRightRadius: 28,
-          padding: "16px 18px max(18px, env(safe-area-inset-bottom))",
-          boxShadow: "0 -8px 28px rgba(15, 58, 56, 0.14)",
+          borderRadius: 28,
+          padding: "20px 18px 18px",
+          boxShadow: "0 16px 40px rgba(10, 48, 45, 0.28)",
           display: "flex",
           flexDirection: "column",
-          gap: 12,
+          gap: 14,
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <h2 style={{ fontSize: 21, fontWeight: 800, color: "#143735" }}>
-            Today&apos;s dirty dishes
-          </h2>
-          <span style={{ fontSize: 13, fontWeight: 700, color: "#2b7a74" }}>
-            {items.length} to load
+          <div>
+            <h1 style={{ fontSize: 24, fontWeight: 800, color: "#143735", lineHeight: 1.1 }}>
+              Today&apos;s dirty dishes
+            </h1>
+            <p style={{ fontSize: 13, fontWeight: 700, color: "#2b7a74", marginTop: 3 }}>
+              Everything to pack in this load
+            </p>
+          </div>
+          <span
+            style={{
+              padding: "5px 12px",
+              borderRadius: 999,
+              background: "#e7f7f5",
+              color: "#156d66",
+              fontSize: 13.5,
+              fontWeight: 800,
+              flexShrink: 0,
+            }}
+          >
+            {items.length} dishes
           </span>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        {/* Grouped dirty dishes with large clear dish icons and counts */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+            gap: 10,
+          }}
+        >
           {groups.map((g) => (
             <div
               key={g.key}
+              data-intro-dish-group={g.archetype}
               style={{
-                background: "#f3faf9",
+                background: "#f4faf9",
                 border: "2px solid #d5efec",
-                borderRadius: 18,
-                padding: "10px 12px",
+                borderRadius: 20,
+                padding: "12px 13px",
                 display: "flex",
                 alignItems: "center",
-                gap: 10,
+                gap: 12,
               }}
             >
-              <DishIcon archetype={g.archetype} variantId={g.variantId} size={40} />
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 800, color: "#143735", lineHeight: 1.15 }}>
-                  {g.label}
+              <div
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: 16,
+                  background: "#ffffff",
+                  border: "1.5px solid #dcefeb",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                <DishIcon archetype={g.archetype} variantId={g.variantId} size={46} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 15, fontWeight: 800, color: "#143735", lineHeight: 1.15 }}>
+                    {g.label}
+                  </span>
+                  <span
+                    style={{
+                      padding: "2px 8px",
+                      borderRadius: 999,
+                      background: "#1e9b91",
+                      color: "#ffffff",
+                      fontSize: 12.5,
+                      fontWeight: 800,
+                    }}
+                  >
+                    ×{g.dirtyItems.length}
+                  </span>
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: "#2b7a74", marginTop: 2 }}>
-                  ×{g.dirtyItems.length}
+                <div style={{ fontSize: 12, fontWeight: 600, color: "#3b7974", marginTop: 3, lineHeight: 1.25 }}>
+                  {g.rackHint}
                 </div>
               </div>
             </div>
@@ -154,12 +214,13 @@ export function InventoryIntroScreen({
 
         <button
           type="button"
+          data-lets-load-btn="true"
           className="btn-3d btn-green"
           onClick={onStartLoading}
           style={{
-            marginTop: "auto",
+            marginTop: 4,
             width: "100%",
-            padding: "14px 20px",
+            padding: "15px 20px",
             borderRadius: 20,
             fontSize: 18,
           }}
@@ -235,7 +296,6 @@ export function PinnedDishTray({
             pointerEvents: "auto",
           }}
         >
-          {/* Active selected dish pill (only shown after player picks a dish, or while placing matching dishes in a row) */}
           {selectedItem && (
             <button
               type="button"
@@ -291,7 +351,6 @@ export function PinnedDishTray({
             </button>
           )}
 
-          {/* Pinned "Dirty dishes" button with count remaining */}
           <button
             type="button"
             data-dirty-dishes-btn="true"
@@ -334,7 +393,7 @@ export function PinnedDishTray({
         </div>
       </div>
 
-      {/* Expanded Dirty Dishes pane: 3D Rectangular Sink Basin + grouped dirty dishes */}
+      {/* Expanded Dirty Dishes pane: clean grouped list with counts (no sink) */}
       {expanded && (
         <div
           role="dialog"
@@ -359,11 +418,11 @@ export function PinnedDishTray({
             style={{
               width: "100%",
               maxWidth: 460,
-              maxHeight: "90vh",
+              maxHeight: "82vh",
               background: "#ffffff",
               borderTopLeftRadius: 28,
               borderTopRightRadius: 28,
-              padding: "14px 16px max(18px, env(safe-area-inset-bottom))",
+              padding: "16px 16px max(18px, env(safe-area-inset-bottom))",
               boxShadow: "0 -12px 36px rgba(10, 42, 40, 0.28)",
               display: "flex",
               flexDirection: "column",
@@ -371,10 +430,9 @@ export function PinnedDishTray({
               overflowY: "auto",
             }}
           >
-            {/* Header */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div>
-                <h2 style={{ fontSize: 20, fontWeight: 800, color: "#143735", lineHeight: 1.1 }}>
+                <h2 style={{ fontSize: 21, fontWeight: 800, color: "#143735", lineHeight: 1.1 }}>
                   Dirty dishes
                 </h2>
                 <p style={{ fontSize: 12.5, fontWeight: 700, color: "#2b7a74", marginTop: 2 }}>
@@ -394,12 +452,6 @@ export function PinnedDishTray({
               </button>
             </div>
 
-            {/* Real 3D rectangular stainless-steel sink basin (§15 & v5/final/04-inventory.png) */}
-            <div style={{ height: 210, flexShrink: 0 }}>
-              <SinkBasin3D />
-            </div>
-
-            {/* Grouped dirty dishes list */}
             {dirtyGroups.length > 0 ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
                 {dirtyGroups.map((g) => {
@@ -420,7 +472,7 @@ export function PinnedDishTray({
                       }}
                       style={{
                         width: "100%",
-                        padding: "10px 14px",
+                        padding: "11px 14px",
                         borderRadius: 18,
                         background: isSelected ? "#fff8e1" : "#f4faf9",
                         border: isSelected ? "2.5px solid #f5b32e" : "2px solid #d5efec",
@@ -431,9 +483,23 @@ export function PinnedDishTray({
                         cursor: "pointer",
                       }}
                     >
-                      <DishIcon archetype={g.archetype} variantId={g.variantId} size={42} />
+                      <div
+                        style={{
+                          width: 48,
+                          height: 48,
+                          borderRadius: 14,
+                          background: "#ffffff",
+                          border: "1.5px solid #dcefeb",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <DishIcon archetype={g.archetype} variantId={g.variantId} size={40} />
+                      </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 15, fontWeight: 800, color: "#143735" }}>
+                        <div style={{ fontSize: 15.5, fontWeight: 800, color: "#143735" }}>
                           {g.label}
                         </div>
                         <div style={{ fontSize: 12, fontWeight: 600, color: "#3b7974", marginTop: 1 }}>
@@ -442,11 +508,11 @@ export function PinnedDishTray({
                       </div>
                       <span
                         style={{
-                          padding: "5px 11px",
+                          padding: "5px 12px",
                           borderRadius: 999,
                           background: isSelected ? "#f5b32e" : "#1e9b91",
                           color: isSelected ? "#492b03" : "#ffffff",
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: 800,
                           flexShrink: 0,
                         }}
@@ -469,11 +535,10 @@ export function PinnedDishTray({
                   textAlign: "center",
                 }}
               >
-                Sink is spotless — hit Start Wash!
+                All dishes loaded — hit Start Wash!
               </div>
             )}
 
-            {/* Loaded dishes quick-pickup strip */}
             {placements.length > 0 && (
               <div style={{ borderTop: "1px solid #e4f0ee", paddingTop: 10 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: "#537875", marginBottom: 6 }}>
