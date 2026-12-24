@@ -103,7 +103,7 @@ export function GridDishMesh({
         <group rotation={[0, rotY, 0]}>
           {/* Upside-down pot cylinder (slightly narrower than 20cm so zero clipping) */}
           <mesh position={[0, 4.65, 0]} castShadow={!ghost} receiveShadow>
-            <cylinderGeometry args={[9.2, 9.4, 9.3, 32]} />
+            <cylinderGeometry args={[9.0, 9.1, 9.3, 32]} />
             {ghostMat ? (
               <primitive object={ghostMat} attach="material" />
             ) : (
@@ -178,18 +178,19 @@ export function GridDishMesh({
       );
     }
 
-    // 3. Small Plate or Dinner Plate (upright_EW or upright_NS)
+    // 3. Small Plate or Dinner Plate (upright_EW or upright_NS) — §15: 10 deg lean, centered in prong lane
     if (arch === "smallPlate" || arch === "dinnerPlate") {
       const isDinner = arch === "dinnerPlate";
-      const radius = isDinner ? 9.8 : 7.4;
-      const thickness = 1.6;
+      const radius = isDinner ? 9.6 : 7.0;
+      const thickness = 0.85;
       const isNS = orient.endsWith("NS");
-      // Center of the 1x4 or 4x1 footprint
+      const leanRad = THREE.MathUtils.degToRad(10);
       return (
         <group
-          position={[bounds.centerX, radius + 0.3, bounds.centerZ]}
+          position={[bounds.centerX, radius * Math.cos(leanRad) + 0.35, bounds.centerZ]}
           rotation={[0, isNS ? Math.PI / 2 : 0, 0]}
         >
+          <group rotation={[leanRad, 0, 0]}>
           {/* Main ceramic disc */}
           <mesh rotation={[Math.PI / 2, 0, 0]} castShadow={!ghost} receiveShadow>
             <cylinderGeometry args={[radius, radius, thickness, 32]} />
@@ -217,6 +218,7 @@ export function GridDishMesh({
               </mesh>
             </>
           )}
+          </group>
         </group>
       );
     }

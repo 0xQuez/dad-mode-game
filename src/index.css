@@ -273,3 +273,12 @@ button:focus-visible {
   background: rgba(23, 52, 58, 0.2);
   border-radius: 999px;
 }
+
+@keyframes lockedShake {
+  0% { transform: translateX(0); }
+  18% { transform: translateX(-6px); }
+  36% { transform: translateX(6px); }
+  54% { transform: translateX(-4px); }
+  72% { transform: translateX(4px); }
+  100% { transform: translateX(0); }
+}

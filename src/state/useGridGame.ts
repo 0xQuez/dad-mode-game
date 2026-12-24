@@ -176,6 +176,27 @@ export function initOrientations(level: LevelGridConfig): Record<string, string>
   return out;
 }
 
+
+/**
+ * Playtest rule (Christian): after placing a dish, NEVER auto-switch to a different dish type.
+ * If another unplaced dish of the same archetype & variant remains, keep that type selected so
+ * the player can place matching dishes in a row (e.g. plate 1 -> plate 2 -> plate 3).
+ * Otherwise select nothing (null) so the player picks what's next themselves.
+ */
+export function nextSelectedAfterPlacement(
+  placedItem: DishItem,
+  remainingItems: readonly DishItem[],
+): string | null {
+  const sameVariant = remainingItems.find(
+    (it) =>
+      it.archetype === placedItem.archetype &&
+      (it.variantId ?? null) === (placedItem.variantId ?? null),
+  );
+  if (sameVariant) return sameVariant.id;
+  const sameArch = remainingItems.find((it) => it.archetype === placedItem.archetype);
+  return sameArch ? sameArch.id : null;
+}
+
 export interface GridGameState {
   phase: GamePhase;
   level: LevelGridConfig;
@@ -211,6 +232,8 @@ export interface GridGameState {
   goToLevelSelect: () => void;
   goToStart: () => void;
   startLevel: (levelId: string) => void;
+  skipTransition: () => void;
+  completeTransition: () => void;
   dismissInventoryIntro: () => void;
   openRackOverhead: (rack: RackId) => void;
   returnToFrontView: () => void;
@@ -240,7 +263,7 @@ export function useGridGame(): GridGameState {
   const [swapTargetRack, setSwapTargetRack] = useState<RackId | null>(null);
   const [placements, setPlacements] = useState<readonly GridPlacement[]>([]);
   const [undoStack, setUndoStack] = useState<readonly (readonly GridPlacement[])[]>([]);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(GRID_LEVELS[0].items[0].id);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [orientations, setOrientations] = useState<Record<string, string>>(() =>
     initOrientations(GRID_LEVELS[0]),
   );
@@ -370,7 +393,7 @@ export function useGridGame(): GridGameState {
       setPlacements([]);
       setUndoStack([]);
       setOrientations(initOrientations(target));
-      setSelectedItemId(target.items[0]?.id ?? null);
+      setSelectedItemId(null);
       setActiveRack("top");
       setInventoryExpanded(false);
       setBlockedFeedback(null);
@@ -379,12 +402,18 @@ export function useGridGame(): GridGameState {
       setLastScore(null);
       setEarlyWashConfirmOpen(false);
       setPhase("transition");
-      schedule(() => {
-        setPhase("inventory");
-      }, 540);
     },
-    [schedule, vibrate],
+    [vibrate],
   );
+
+  const completeTransition = useCallback(() => {
+    setPhase((cur) => (cur === "transition" ? "front" : cur));
+  }, []);
+
+  const skipTransition = useCallback(() => {
+    sfx.playClick();
+    setPhase((cur) => (cur === "transition" ? "front" : cur));
+  }, []);
 
   const dismissInventoryIntro = useCallback(() => {
     sfx.playClick();
@@ -484,7 +513,7 @@ export function useGridGame(): GridGameState {
         const remaining = level.items.filter(
           (it) => it.id !== item.id && !placedIds.has(it.id),
         );
-        setSelectedItemId(remaining[0]?.id ?? null);
+        setSelectedItemId(nextSelectedAfterPlacement(item, remaining));
         return true;
       }
 
@@ -557,9 +586,7 @@ export function useGridGame(): GridGameState {
     const prev = undoStack[undoStack.length - 1];
     setUndoStack((s) => s.slice(0, -1));
     setPlacements(prev);
-    const prevIds = new Set(prev.map((p) => p.itemId));
-    const firstUnplaced = level.items.find((it) => !prevIds.has(it.id));
-    setSelectedItemId(firstUnplaced?.id ?? null);
+    setSelectedItemId(null);
     setBlockedFeedback(null);
   }, [undoStack, level.items]);
 
@@ -568,7 +595,7 @@ export function useGridGame(): GridGameState {
     setUndoStack([]);
     setPlacements([]);
     setOrientations(initOrientations(level));
-    setSelectedItemId(level.items[0]?.id ?? null);
+    setSelectedItemId(null);
     setBlockedFeedback(null);
     setEarlyWashConfirmOpen(false);
     setPhase("overhead");
@@ -659,6 +686,8 @@ export function useGridGame(): GridGameState {
     goToLevelSelect,
     goToStart,
     startLevel,
+    skipTransition,
+    completeTransition,
     dismissInventoryIntro,
     openRackOverhead,
     returnToFrontView,

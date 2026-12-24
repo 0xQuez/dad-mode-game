@@ -1,3 +1,4 @@
+import type { TransitionSample } from "./transitionTimeline.ts";
 import { useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -51,6 +52,7 @@ export interface GridDishwasherSceneProps {
   onTapCell: (x: number, z: number, overrideItemId?: string) => boolean;
   onPickupItem: (itemId: string) => void;
   onEndDrag: () => void;
+  transitionSample?: TransitionSample | null;
   onProjectedRacks?: (racks: ProjectedRacks | null) => void;
 }
 
@@ -185,9 +187,9 @@ function WireRack({
         [1, 2, 3, 4].map((rz) => (
           <mesh
             key={`fold-${rz}`}
-            position={[cellCenterX(8), 0.25, cellCenterZ(rz) + UNIT_CM / 2]}
+            position={[cellCenterX(8) + 0.8, 0.22, cellCenterZ(rz) + UNIT_CM / 2]}
           >
-            <boxGeometry args={[18, 0.42, 0.55]} />
+            <boxGeometry args={[15.5, 0.36, 0.5]} />
             <meshStandardMaterial color="#eef4f7" roughness={0.35} />
           </mesh>
         ))}
@@ -250,11 +252,21 @@ function WireRack({
 }
 
 /** Dishwasher cabinet, openable door, and kitchen surroundings. */
-function DishwasherCabinet({ doorClosed }: { doorClosed: boolean }) {
+function DishwasherCabinet({
+  doorClosed,
+  doorAngleDegOverride,
+}: {
+  doorClosed: boolean;
+  doorAngleDegOverride?: number | null;
+}) {
   const doorRef = useRef<THREE.Group>(null);
 
   useFrame((_, delta) => {
     if (!doorRef.current) return;
+    if (doorAngleDegOverride !== undefined && doorAngleDegOverride !== null) {
+      doorRef.current.rotation.x = THREE.MathUtils.degToRad(doorAngleDegOverride);
+      return;
+    }
     const targetRot = doorClosed ? 0 : Math.PI * 0.47;
     doorRef.current.rotation.x = THREE.MathUtils.lerp(
       doorRef.current.rotation.x,
@@ -375,6 +387,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
     onPickupItem,
     onEndDrag,
     onProjectedRacks,
+    transitionSample,
   } = props;
 
   const { camera, gl, size } = useThree();
@@ -443,9 +456,37 @@ function SceneContent(props: GridDishwasherSceneProps) {
     } else if (phase === "start") {
       desiredTarget.set(0, 34, 4);
       desiredPos.set(0, 42, 134 * portraitScale);
-    } else if (phase === "front") {
+    } else if (phase === "transition" && transitionSample) {
       const topPad = size.height < 600 ? 86 : 108;
-      const bottomPad = 174;
+      const bottomPad = 124;
+      const fit = computeFrontCameraFit(size.width, size.height, 40, topPad, bottomPad);
+      const startPos = new THREE.Vector3(0, 34, 126 * portraitScale);
+      const startTarget = new THREE.Vector3(0, 31, 10);
+      const endPos = new THREE.Vector3(...fit.pos);
+      const endTarget = new THREE.Vector3(...fit.target);
+      desiredPos.copy(startPos).lerp(endPos, transitionSample.diveProgress);
+      desiredTarget.copy(startTarget).lerp(endTarget, transitionSample.diveProgress);
+      if ("fov" in camera) {
+        const pc = camera as THREE.PerspectiveCamera;
+        if (Math.abs(pc.fov - transitionSample.cameraFov) > 0.05) {
+          pc.fov = transitionSample.cameraFov;
+          pc.updateProjectionMatrix();
+        }
+      }
+      camera.position.copy(desiredPos);
+      lookTargetRef.current.copy(desiredTarget);
+      camera.lookAt(lookTargetRef.current);
+      return;
+    } else if (phase === "front") {
+      if ("fov" in camera) {
+        const pc = camera as THREE.PerspectiveCamera;
+        if (Math.abs(pc.fov - 40) > 0.05) {
+          pc.fov = 40;
+          pc.updateProjectionMatrix();
+        }
+      }
+      const topPad = size.height < 600 ? 86 : 108;
+      const bottomPad = 124;
       const fit = computeFrontCameraFit(size.width, size.height, 40, topPad, bottomPad);
       desiredPos.set(...fit.pos);
       desiredTarget.set(...fit.target);
@@ -823,7 +864,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
       <directionalLight position={[-40, 50, 30]} intensity={0.35} color="#d9fbff" />
 
       {/* Cabinet visible in front / start / washing / score views */}
-      {!isOverhead && <DishwasherCabinet doorClosed={doorClosed} />}
+      {!isOverhead && <DishwasherCabinet doorClosed={doorClosed} doorAngleDegOverride={phase === 'transition' && transitionSample ? transitionSample.doorAngleDeg : null} />}
 
       {/* Top Rack (y = 36 cm) — carries the middle spray arm mounted underneath (§14) */}
       <group ref={topRackRef} position={[0, TOP_FLOOR_Y, topTargetZ]}>

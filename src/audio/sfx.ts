@@ -121,3 +121,60 @@ export function playWashSuccess(dadApproved: boolean): void {
     osc.stop(t + 0.38);
   });
 }
+
+/** Short subtle double-tick when tapping a locked level button (§16). */
+export function playLockedTick(): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  [0, 0.065].forEach((offset, idx) => {
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = "square";
+    osc.frequency.setValueAtTime(idx === 0 ? 220 : 170, now + offset);
+    gain.gain.setValueAtTime(0.05, now + offset);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.045);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start(now + offset);
+    osc.stop(now + offset + 0.05);
+  });
+}
+
+/** Mechanical door latch clack + soft swing creak at 640 ms (§16). */
+export function playDoorCreak(): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(240, now);
+  osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+  gain.gain.setValueAtTime(0.1, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+  osc.connect(gain);
+  gain.connect(c.destination);
+  osc.start(now);
+  osc.stop(now + 0.18);
+}
+
+/** Airy whoosh for the 1,100 ms camera dive into the dishwasher (§16). */
+export function playWhoosh(): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(180, now);
+  osc.frequency.exponentialRampToValueAtTime(520, now + 0.16);
+  osc.frequency.exponentialRampToValueAtTime(220, now + 0.34);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.09, now + 0.12);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+  osc.connect(gain);
+  gain.connect(c.destination);
+  osc.start(now);
+  osc.stop(now + 0.36);
+}

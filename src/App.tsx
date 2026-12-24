@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { GridDishwasherScene } from "./scene/GridDishwasherScene.tsx";
 import type { ProjectedRacks } from "./scene/rackProjection.ts";
+import type { TransitionSample } from "./scene/transitionTimeline.ts";
 import { useGridGame } from "./state/useGridGame.ts";
 import { GameHud } from "./ui/GameHud.tsx";
 import { InventoryIntroScreen, PinnedDishTray } from "./ui/InventorySheet.tsx";
@@ -13,15 +14,31 @@ import { StartScreen } from "./ui/StartScreen.tsx";
 export default function App() {
   const game = useGridGame();
   const [projectedRacks, setProjectedRacks] = useState<ProjectedRacks | null>(null);
+  const [transitionSample, setTransitionSample] = useState<TransitionSample | null>(null);
+
+  const { completeTransition, skipTransition } = game;
+  const handleCompleteTransition = useCallback(() => {
+    setTransitionSample(null);
+    completeTransition();
+  }, [completeTransition]);
+
+  const handleSkipTransition = useCallback(() => {
+    setTransitionSample(null);
+    skipTransition();
+  }, [skipTransition]);
 
   const show3D =
     game.phase === "start" ||
+    game.phase === "transition" ||
     game.phase === "front" ||
     game.phase === "overhead" ||
     game.phase === "washing" ||
     game.phase === "score";
 
-  const showPinnedTray = game.phase === "front" || game.phase === "overhead";
+  const hudArriveVisible =
+    game.phase === "transition" && transitionSample !== null && transitionSample.hudOpacity > 0.01;
+  const showPinnedTray =
+    game.phase === "front" || game.phase === "overhead" || hudArriveVisible;
 
   return (
     <main style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden" }}>
@@ -45,6 +62,7 @@ export default function App() {
           onPickupItem={game.pickupPlacedItem}
           onEndDrag={() => game.setDraggingItemId(null)}
           onProjectedRacks={setProjectedRacks}
+          transitionSample={game.phase === "transition" ? transitionSample : null}
         />
       )}
 
@@ -64,7 +82,15 @@ export default function App() {
         />
       )}
 
-      {game.phase === "transition" && <KitchenTransition levelName={game.level.name} />}
+      {game.phase === "transition" && (
+        <KitchenTransition
+          levelIndex={game.level.index}
+          levelName={game.level.name}
+          onSample={setTransitionSample}
+          onComplete={handleCompleteTransition}
+          onSkip={handleSkipTransition}
+        />
+      )}
 
       {game.phase === "inventory" && (
         <InventoryIntroScreen
@@ -76,48 +102,72 @@ export default function App() {
         />
       )}
 
-      <GameHud
-        phase={game.phase}
-        levelIndex={game.level.index}
-        levelName={game.level.name}
-        totalItems={game.level.items.length}
-        placedCount={game.placements.length}
-        unplacedItems={game.unplacedItems}
-        activeRack={game.activeRack}
-        overheadAngle={game.settings.overheadAngle}
-        selectedItem={game.selectedItem}
-        validAnchors={game.validAnchors}
-        canUndo={game.undoStack.length > 0}
-        blockedFeedback={game.blockedFeedback}
-        liveMatchingSets={game.liveMatchingSets}
-        liveNestCount={game.liveNestCount}
-        liveCreviceIds={game.liveCreviceIds}
-        earlyWashConfirmOpen={game.earlyWashConfirmOpen}
-        projectedRacks={projectedRacks}
-        onBack={game.phase === "overhead" ? game.returnToFrontView : game.goToLevelSelect}
-        onUndo={game.undo}
-        onOpenSettings={() => game.setSettingsOpen(true)}
-        onOpenRack={game.openRackOverhead}
-        onSwapRack={game.swapRack}
-        onCycleOrientation={game.cycleSelectedOrientation}
-        onRequestStartWash={game.requestStartWash}
-        onCancelEarlyWash={game.cancelEarlyWash}
-        onConfirmStartWash={game.confirmStartWash}
-      />
+      <div
+        style={
+          hudArriveVisible && transitionSample
+            ? {
+                opacity: transitionSample.hudOpacity,
+                transform: `translateY(${transitionSample.hudTranslateY.toFixed(1)}px)`,
+                pointerEvents: "none",
+              }
+            : undefined
+        }
+      >
+        <GameHud
+          phase={hudArriveVisible ? "front" : game.phase}
+          levelIndex={game.level.index}
+          levelName={game.level.name}
+          totalItems={game.level.items.length}
+          placedCount={game.placements.length}
+          unplacedItems={game.unplacedItems}
+          activeRack={game.activeRack}
+          overheadAngle={game.settings.overheadAngle}
+          selectedItem={game.selectedItem}
+          validAnchors={game.validAnchors}
+          canUndo={game.undoStack.length > 0}
+          blockedFeedback={game.blockedFeedback}
+          liveMatchingSets={game.liveMatchingSets}
+          liveNestCount={game.liveNestCount}
+          liveCreviceIds={game.liveCreviceIds}
+          earlyWashConfirmOpen={game.earlyWashConfirmOpen}
+          projectedRacks={projectedRacks}
+          onBack={game.phase === "overhead" ? game.returnToFrontView : game.goToLevelSelect}
+          onUndo={game.undo}
+          onOpenSettings={() => game.setSettingsOpen(true)}
+          onOpenRack={game.openRackOverhead}
+          onSwapRack={game.swapRack}
+          onCycleOrientation={game.cycleSelectedOrientation}
+          onRequestStartWash={game.requestStartWash}
+          onCancelEarlyWash={game.cancelEarlyWash}
+          onConfirmStartWash={game.confirmStartWash}
+        />
+      </div>
 
       {showPinnedTray && (
-        <PinnedDishTray
-          items={game.level.items}
-          unplacedItems={game.unplacedItems}
-          placements={game.placements}
-          selectedItemId={game.selectedItemId}
-          expanded={game.inventoryExpanded}
-          canDrag={game.phase === "overhead"}
-          onToggleExpanded={game.setInventoryExpanded}
-          onSelectItem={game.selectItem}
-          onPickupItem={game.pickupPlacedItem}
-          onStartDrag={game.setDraggingItemId}
-        />
+        <div
+          style={
+            hudArriveVisible && transitionSample
+              ? {
+                  opacity: transitionSample.hudOpacity,
+                  transform: `translateY(${transitionSample.hudTranslateY.toFixed(1)}px)`,
+                  pointerEvents: "none",
+                }
+              : undefined
+          }
+        >
+          <PinnedDishTray
+            items={game.level.items}
+            unplacedItems={game.unplacedItems}
+            placements={game.placements}
+            selectedItemId={game.selectedItemId}
+            expanded={game.inventoryExpanded}
+            canDrag={game.phase === "overhead"}
+            onToggleExpanded={game.setInventoryExpanded}
+            onSelectItem={game.selectItem}
+            onPickupItem={game.pickupPlacedItem}
+            onStartDrag={game.setDraggingItemId}
+          />
+        </div>
       )}
 
       {game.phase === "score" && game.lastScore && (
