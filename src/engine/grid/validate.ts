@@ -1,0 +1,270 @@
+import type {
+  DishItem,
+  DropValidation,
+  FootprintDef,
+  GridPlacement,
+  RackGridSpec,
+} from "./types.ts";
+import { activeProngMap, prongEdgeKey } from "./rackGrid.ts";
+import { getFootprint } from "./footprints.ts";
+import { canNestInHost } from "./nesting.ts";
+
+/** Check whether a cell center lies within the bottom-rack spray-wand disk. */
+export function inSprayWandDisk(rack: RackGridSpec, x: number, z: number): boolean {
+  const sw = rack.sprayWand;
+  if (!sw) return false;
+  const dx = x + 0.5 - sw.centerX;
+  const dz = z + 0.5 - sw.centerZ;
+  return dx * dx + dz * dz <= sw.radiusCells * sw.radiusCells;
+}
+
+/**
+ * Check if a utensil placed at (x, z) qualifies for the Crevice Bonus:
+ * bounded on both opposite long sides (by dishes, active prong rails, or rack/basket walls)
+ * with at least one adjacent placed dish.
+ */
+export function isCrevicePlacement(
+  fp: FootprintDef,
+  x: number,
+  z: number,
+  rack: RackGridSpec,
+  existing: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+  selfId: string,
+): boolean {
+  if (fp.archetype !== "utensil") return false;
+  const occupied = new Set<string>();
+  for (const p of existing) {
+    if (p.itemId === selfId || p.rack !== rack.id) continue;
+    const it = itemMap.get(p.itemId);
+    if (!it) continue;
+    const pfp = getFootprint(it.archetype, p.orientationId);
+    for (const c of pfp.cells) occupied.add(`${p.x + c.dx},${p.z + c.dz}`);
+  }
+  const prongs = activeProngMap(rack);
+
+  // Determine orientation axis (NS = 1x3 vertical, EW = 3x1 horizontal)
+  const isNS = fp.orientationId.endsWith("_NS");
+  let touchesDishSideA = false;
+  let touchesDishSideB = false;
+  let boundedSideA = false;
+  let boundedSideB = false;
+
+  for (const c of fp.cells) {
+    const cx = x + c.dx;
+    const cz = z + c.dz;
+    if (isNS) {
+      // Left side (cx - 1) and right side (cx + 1)
+      if (occupied.has(`${cx - 1},${cz}`)) {
+        touchesDishSideA = true;
+        boundedSideA = true;
+      } else if (
+        cx === 0 ||
+        rack.cellKinds[cz][cx - 1] === "basket" ||
+        prongs.has(prongEdgeKey("x", cx - 1, cz))
+      ) {
+        boundedSideA = true;
+      }
+
+      if (occupied.has(`${cx + 1},${cz}`)) {
+        touchesDishSideB = true;
+        boundedSideB = true;
+      } else if (
+        cx === rack.cols - 1 ||
+        rack.cellKinds[cz][cx + 1] === "basket" ||
+        prongs.has(prongEdgeKey("x", cx, cz))
+      ) {
+        boundedSideB = true;
+      }
+    } else {
+      // Top side (cz - 1) and bottom side (cz + 1)
+      if (occupied.has(`${cx},${cz - 1}`)) {
+        touchesDishSideA = true;
+        boundedSideA = true;
+      } else if (
+        cz === 0 ||
+        rack.cellKinds[cz - 1][cx] === "basket" ||
+        prongs.has(prongEdgeKey("z", cx, cz - 1))
+      ) {
+        boundedSideA = true;
+      }
+
+      if (occupied.has(`${cx},${cz + 1}`)) {
+        touchesDishSideB = true;
+        boundedSideB = true;
+      } else if (
+        cz === rack.rows - 1 ||
+        rack.cellKinds[cz + 1][cx] === "basket" ||
+        prongs.has(prongEdgeKey("z", cx, cz))
+      ) {
+        boundedSideB = true;
+      }
+    }
+  }
+
+  return boundedSideA && boundedSideB && (touchesDishSideA || touchesDishSideB);
+}
+
+/**
+ * Validate a candidate placement against every hard constraint.
+ * Any violation blocks the drop immediately with a user-facing reason pill.
+ */
+export function validatePlacement(
+  item: DishItem,
+  orientationId: string,
+  rack: RackGridSpec,
+  x: number,
+  z: number,
+  existing: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+): DropValidation {
+  const fp = getFootprint(item.archetype, orientationId);
+
+  // 1. Rack eligibility
+  if (!fp.allowedRacks.includes(rack.id)) {
+    return {
+      ok: false,
+      code: "WRONG_RACK",
+      reason: fp.allowedRacks[0] === "bottom" ? "Bottom rack only" : "Top rack only",
+    };
+  }
+
+  // 2. Rack bounds & basket rules
+  const worldCells: { x: number; z: number; yMinCm: number; yMaxCm: number }[] = [];
+  for (const c of fp.cells) {
+    const cx = x + c.dx;
+    const cz = z + c.dz;
+    if (cx < 0 || cx >= rack.cols || cz < 0 || cz >= rack.rows) {
+      return { ok: false, code: "OUT_OF_BOUNDS", reason: "Outside rack walls" };
+    }
+    const kind = rack.cellKinds[cz][cx];
+    if (fp.requiresBasket && kind !== "basket") {
+      return { ok: false, code: "BASKET_REQUIRED", reason: "Silverware basket only" };
+    }
+    if (!fp.requiresBasket && kind === "basket") {
+      return { ok: false, code: "BASKET_RESERVED", reason: "Basket is for silverware" };
+    }
+    worldCells.push({ x: cx, z: cz, yMinCm: c.yMinCm, yMaxCm: c.yMaxCm });
+  }
+
+  // 3. Prong border clipping (no two adjacent cells of a dish at yMin < 5.2 cm may cross an active prong edge)
+  const prongs = activeProngMap(rack);
+  const cellLookup = new Map(worldCells.map((c) => [`${c.x},${c.z}`, c]));
+  for (const c of worldCells) {
+    const right = cellLookup.get(`${c.x + 1},${c.z}`);
+    if (right) {
+      const h = prongs.get(prongEdgeKey("x", c.x, c.z));
+      if (h !== undefined && (c.yMinCm < h || right.yMinCm < h)) {
+        return { ok: false, code: "PRONG_CLIP", reason: "Clips prong" };
+      }
+    }
+    const down = cellLookup.get(`${c.x},${c.z + 1}`);
+    if (down) {
+      const h = prongs.get(prongEdgeKey("z", c.x, c.z));
+      if (h !== undefined && (c.yMinCm < h || down.yMinCm < h)) {
+        return { ok: false, code: "PRONG_CLIP", reason: "Clips prong" };
+      }
+    }
+  }
+
+  // 4. Overlap & nesting resolution
+  const others = existing.filter((p) => p.itemId !== item.id && p.rack === rack.id);
+  const overlappingHosts: GridPlacement[] = [];
+  let hasMaterialOverlap = false;
+
+  for (const other of others) {
+    const oItem = itemMap.get(other.itemId);
+    if (!oItem) continue;
+    const oFp = getFootprint(oItem.archetype, other.orientationId);
+    let hitsOther = false;
+    for (const oc of oFp.cells) {
+      const hit = cellLookup.get(`${other.x + oc.dx},${other.z + oc.dz}`);
+      if (hit) {
+        hitsOther = true;
+        break;
+      }
+    }
+    if (hitsOther) {
+      hasMaterialOverlap = true;
+      overlappingHosts.push(other);
+    }
+  }
+
+  let resolvedHostId: string | undefined;
+  let seatYCm = 0;
+
+  if (hasMaterialOverlap) {
+    // Only legal if ALL overlapping items are valid nesting ancestors (typically 1 host)
+    let matchedHost: { hostItemId: string; seatYCm: number } | null = null;
+    for (const cand of overlappingHosts) {
+      const hItem = itemMap.get(cand.itemId)!;
+      const hFp = getFootprint(hItem.archetype, cand.orientationId);
+      const nest = canNestInHost(item, fp, x, z, cand, hItem, hFp, rack, existing, itemMap);
+      if (nest) {
+        matchedHost = nest;
+        break;
+      }
+    }
+    if (!matchedHost) {
+      return { ok: false, code: "OVERLAP", reason: "Overlaps another dish" };
+    }
+    // Ensure we don't also collide with any non-host overlapping item
+    for (const other of overlappingHosts) {
+      if (other.itemId === matchedHost.hostItemId) continue;
+      // Another overlapping item that isn't our host is an illegal collision
+      return { ok: false, code: "OVERLAP", reason: "Overlaps another dish" };
+    }
+    resolvedHostId = matchedHost.hostItemId;
+    seatYCm = matchedHost.seatYCm;
+  }
+
+  // 5. Height & spray-arm clearance (hard drop block — never a score penalty)
+  for (const c of worldCells) {
+    const topCm = seatYCm + c.yMaxCm;
+    if (topCm > rack.ceilingCm) {
+      return { ok: false, code: "TOO_TALL", reason: "Too tall" };
+    }
+    if (rack.sprayWand && inSprayWandDisk(rack, c.x, c.z) && topCm > rack.sprayWand.maxHeightCm) {
+      return { ok: false, code: "SPRAY_ARM_BLOCKED", reason: "Blocks the spray arm" };
+    }
+  }
+
+  const isCrevice = isCrevicePlacement(fp, x, z, rack, existing, itemMap, item.id);
+  return {
+    ok: true,
+    ...(resolvedHostId ? { hostItemId: resolvedHostId } : {}),
+    ...(isCrevice ? { isCrevice: true } : {}),
+  };
+}
+
+export interface ValidAnchor {
+  readonly x: number;
+  readonly z: number;
+  readonly hostItemId?: string;
+  readonly isCrevice?: boolean;
+}
+
+/** Return all valid anchor cells (x, z) on the given rack for glowing-slot highlights. */
+export function validAnchorsFor(
+  item: DishItem,
+  orientationId: string,
+  rack: RackGridSpec,
+  existing: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+): ValidAnchor[] {
+  const out: ValidAnchor[] = [];
+  for (let z = 0; z < rack.rows; z++) {
+    for (let x = 0; x < rack.cols; x++) {
+      const res = validatePlacement(item, orientationId, rack, x, z, existing, itemMap);
+      if (res.ok) {
+        out.push({
+          x,
+          z,
+          ...(res.hostItemId ? { hostItemId: res.hostItemId } : {}),
+          ...(res.isCrevice ? { isCrevice: true } : {}),
+        });
+      }
+    }
+  }
+  return out;
+}
