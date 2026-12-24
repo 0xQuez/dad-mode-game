@@ -47,6 +47,7 @@ export function InventoryIntroScreen({
         flexDirection: "column",
         justifyContent: "space-between",
         background: "#c9f5f2",
+        overflowY: "auto",
       }}
       className="kitchen-tiles"
     >
@@ -86,7 +87,7 @@ export function InventoryIntroScreen({
       <div
         style={{
           flex: 1,
-          minHeight: 190,
+          minHeight: 96,
           width: "100%",
           maxWidth: 440,
           margin: "0 auto",

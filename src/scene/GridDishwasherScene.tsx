@@ -26,6 +26,12 @@ import {
   worldToCell,
 } from "./gridCoords.ts";
 import { CellPad, GridDishMesh } from "./GridDishMesh.tsx";
+import {
+  computeFrontCameraFit,
+  projectRackOutline,
+  projectedRacksChanged,
+} from "./rackProjection.ts";
+import type { ProjectedRacks } from "./rackProjection.ts";
 
 export interface GridDishwasherSceneProps {
   phase: GamePhase;
@@ -45,6 +51,7 @@ export interface GridDishwasherSceneProps {
   onTapCell: (x: number, z: number, overrideItemId?: string) => boolean;
   onPickupItem: (itemId: string) => void;
   onEndDrag: () => void;
+  onProjectedRacks?: (racks: ProjectedRacks | null) => void;
 }
 
 const RACK_PULL_OUT_Z = 14;
@@ -367,12 +374,14 @@ function SceneContent(props: GridDishwasherSceneProps) {
     onTapCell,
     onPickupItem,
     onEndDrag,
+    onProjectedRacks,
   } = props;
 
   const { camera, gl, size } = useThree();
   const topRackRef = useRef<THREE.Group>(null);
   const bottomRackRef = useRef<THREE.Group>(null);
   const lookTargetRef = useRef(new THREE.Vector3(0, 34, 0));
+  const lastProjectedRef = useRef<ProjectedRacks | null>(null);
 
   const isOverhead = phase === "overhead";
   const isWashing = phase === "washing";
@@ -434,8 +443,13 @@ function SceneContent(props: GridDishwasherSceneProps) {
     } else if (phase === "start") {
       desiredTarget.set(0, 34, 4);
       desiredPos.set(0, 42, 134 * portraitScale);
+    } else if (phase === "front") {
+      const topPad = size.height < 600 ? 86 : 108;
+      const bottomPad = 174;
+      const fit = computeFrontCameraFit(size.width, size.height, 40, topPad, bottomPad);
+      desiredPos.set(...fit.pos);
+      desiredTarget.set(...fit.target);
     } else {
-      // front / washing / score / inventory
       desiredTarget.set(0, 31, 4);
       desiredPos.set(0, 38, 128 * portraitScale);
     }
@@ -443,6 +457,23 @@ function SceneContent(props: GridDishwasherSceneProps) {
     camera.position.lerp(desiredPos, t);
     lookTargetRef.current.lerp(desiredTarget, t);
     camera.lookAt(lookTargetRef.current);
+
+    if (phase === "front" && onProjectedRacks) {
+      camera.updateMatrixWorld();
+      const topZ = topRackRef.current ? topRackRef.current.position.z : topTargetZ;
+      const bottomZ = bottomRackRef.current ? bottomRackRef.current.position.z : bottomTargetZ;
+      const projected: ProjectedRacks = {
+        top: projectRackOutline("top", TOP_FLOOR_Y, topZ, camera, size.width, size.height, 5),
+        bottom: projectRackOutline("bottom", BOTTOM_FLOOR_Y, bottomZ, camera, size.width, size.height, 5),
+      };
+      if (projectedRacksChanged(lastProjectedRef.current, projected)) {
+        lastProjectedRef.current = projected;
+        onProjectedRacks(projected);
+      }
+    } else if (lastProjectedRef.current !== null && onProjectedRacks) {
+      lastProjectedRef.current = null;
+      onProjectedRacks(null);
+    }
   });
 
   // Global pointer tracking while dragging a dish from the bottom tray onto the 3D rack

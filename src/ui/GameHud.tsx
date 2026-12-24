@@ -1,6 +1,7 @@
 import { FOOTPRINTS } from "../engine/grid/index.ts";
 import type { DishItem, MatchingSetAward, RackId, ValidAnchor } from "../engine/grid/index.ts";
 import type { BlockedFeedback, GamePhase, OverheadAngle } from "../state/useGridGame.ts";
+import type { ProjectedRacks } from "../scene/rackProjection.ts";
 import { DishIcon } from "./DishIcon.tsx";
 
 export function GameHud({
@@ -20,6 +21,7 @@ export function GameHud({
   liveNestCount,
   liveCreviceIds,
   earlyWashConfirmOpen,
+  projectedRacks,
   onBack,
   onUndo,
   onOpenSettings,
@@ -46,6 +48,7 @@ export function GameHud({
   liveNestCount: number;
   liveCreviceIds: readonly string[];
   earlyWashConfirmOpen: boolean;
+  projectedRacks: ProjectedRacks | null;
   onBack: () => void;
   onUndo: () => void;
   onOpenSettings: () => void;
@@ -183,6 +186,23 @@ export function GameHud({
             </button>
           </div>
 
+          {/* Sub-bar in Front View: Compact instruction pill clear of both racks */}
+          {isFront && (
+            <div style={{ marginTop: 8, display: "flex", justifyContent: "center" }}>
+              <div
+                className="hud-pill"
+                style={{
+                  padding: "4px 14px",
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  color: "#156d67",
+                }}
+              >
+                Tap a rack to start loading
+              </div>
+            </div>
+          )}
+
           {/* Sub-bar in Overhead View: Active Rack + Angle pill, Rotate button, Live Bonuses */}
           {isOverhead && (
             <div style={{ marginTop: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
@@ -296,138 +316,95 @@ export function GameHud({
         </div>
       )}
 
-      {/* Front View: Dashed Rack Tap Zones + Caption */}
-      {isFront && (
+      {/* Front View: 3D-Projected Perspective Rack Outlines + Attached Label Pills */}
+      {isFront && projectedRacks && (
         <div
           style={{
             position: "fixed",
-            top: "18%",
-            left: "50%",
-            transform: "translateX(-50%)",
-            width: "100%",
-            maxWidth: 360,
-            bottom: 162,
+            inset: 0,
             zIndex: 15,
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "center",
-            alignItems: "center",
-            gap: 14,
-            padding: "0 28px",
             pointerEvents: "none",
           }}
         >
-          <button
-            type="button"
-            onClick={() => onOpenRack("top")}
-            style={{
-              pointerEvents: "auto",
-              width: "100%",
-              height: 112,
-              borderRadius: 20,
-              border: "3.5px dashed #f6b93b",
-              background: "rgba(246, 185, 59, 0.08)",
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "flex-end",
-              padding: 8,
-            }}
+          <svg
+            width="100%"
+            height="100%"
+            style={{ position: "absolute", inset: 0, overflow: "visible", pointerEvents: "none" }}
           >
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 7,
-                padding: "5px 13px 5px 7px",
-                borderRadius: 999,
-                background: "#136863",
-                color: "#ffffff",
-                fontSize: 14,
-                fontWeight: 800,
-                boxShadow: "0 4px 12px rgba(0,0,0,0.22)",
-              }}
-            >
-              <span
+            {(["top", "bottom"] as const).map((rackId) => {
+              const outline = projectedRacks[rackId];
+              const pts = outline.hull.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+              return (
+                <polygon
+                  key={rackId}
+                  points={pts}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={rackId === "top" ? "Open Top rack" : "Open Bottom rack"}
+                  onClick={() => onOpenRack(rackId)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") onOpenRack(rackId);
+                  }}
+                  style={{
+                    fill: "rgba(246, 185, 59, 0.09)",
+                    stroke: "#f6b93b",
+                    strokeWidth: 3.5,
+                    strokeDasharray: "10 7",
+                    strokeLinejoin: "round",
+                    pointerEvents: "all",
+                    cursor: "pointer",
+                  }}
+                />
+              );
+            })}
+          </svg>
+
+          {(["top", "bottom"] as const).map((rackId) => {
+            const outline = projectedRacks[rackId];
+            return (
+              <button
+                key={`pill-${rackId}`}
+                type="button"
+                onClick={() => onOpenRack(rackId)}
                 style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: "50%",
-                  background: "#f6b93b",
-                  color: "#4a2b05",
+                  position: "fixed",
+                  left: outline.labelX,
+                  top: outline.labelY,
+                  transform: "translate(-50%, -50%)",
+                  pointerEvents: "auto",
                   display: "inline-flex",
                   alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 13,
+                  gap: 7,
+                  padding: "5px 13px 5px 7px",
+                  borderRadius: 999,
+                  background: "#136863",
+                  color: "#ffffff",
+                  fontSize: 14,
+                  fontWeight: 800,
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.28)",
+                  border: "2px solid rgba(255,255,255,0.28)",
+                  whiteSpace: "nowrap",
                 }}
               >
-                1
-              </span>
-              Top rack
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenRack("bottom")}
-            style={{
-              pointerEvents: "auto",
-              width: "100%",
-              height: 112,
-              borderRadius: 20,
-              border: "3.5px dashed #f6b93b",
-              background: "rgba(246, 185, 59, 0.08)",
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "center",
-              padding: 8,
-            }}
-          >
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 7,
-                padding: "5px 13px 5px 7px",
-                borderRadius: 999,
-                background: "#136863",
-                color: "#ffffff",
-                fontSize: 14,
-                fontWeight: 800,
-                boxShadow: "0 4px 12px rgba(0,0,0,0.22)",
-              }}
-            >
-              <span
-                style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: "50%",
-                  background: "#f6b93b",
-                  color: "#4a2b05",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 13,
-                }}
-              >
-                2
-              </span>
-              Bottom rack
-            </span>
-          </button>
-
-          <div
-            style={{
-              marginTop: 6,
-              textAlign: "center",
-              color: "#ffffff",
-              textShadow: "0 2px 6px rgba(10, 44, 46, 0.55)",
-            }}
-          >
-            <div style={{ fontSize: 19, fontWeight: 800 }}>Tap a rack to start loading</div>
-            <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.92 }}>
-              Only the rack on screen can be loaded · swap to reach the other
-            </div>
-          </div>
+                <span
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: "50%",
+                    background: "#f6b93b",
+                    color: "#4a2b05",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 13,
+                  }}
+                >
+                  {rackId === "top" ? "1" : "2"}
+                </span>
+                {rackId === "top" ? "Top rack" : "Bottom rack"}
+              </button>
+            );
+          })}
         </div>
       )}
 

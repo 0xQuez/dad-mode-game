@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { GridDishwasherScene } from "./scene/GridDishwasherScene.tsx";
+import type { ProjectedRacks } from "./scene/rackProjection.ts";
 import { useGridGame } from "./state/useGridGame.ts";
 import { GameHud } from "./ui/GameHud.tsx";
 import { InventoryIntroScreen, PinnedDishTray } from "./ui/InventorySheet.tsx";
@@ -10,6 +12,7 @@ import { StartScreen } from "./ui/StartScreen.tsx";
 
 export default function App() {
   const game = useGridGame();
+  const [projectedRacks, setProjectedRacks] = useState<ProjectedRacks | null>(null);
 
   const show3D =
     game.phase === "start" ||
@@ -41,6 +44,7 @@ export default function App() {
           onTapCell={game.tryPlaceAtCell}
           onPickupItem={game.pickupPlacedItem}
           onEndDrag={() => game.setDraggingItemId(null)}
+          onProjectedRacks={setProjectedRacks}
         />
       )}
 
@@ -89,6 +93,7 @@ export default function App() {
         liveNestCount={game.liveNestCount}
         liveCreviceIds={game.liveCreviceIds}
         earlyWashConfirmOpen={game.earlyWashConfirmOpen}
+        projectedRacks={projectedRacks}
         onBack={game.phase === "overhead" ? game.returnToFrontView : game.goToLevelSelect}
         onUndo={game.undo}
         onOpenSettings={() => game.setSettingsOpen(true)}
