@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { DRAG_THRESHOLD_PX, exceededDragThreshold } from "../state/useGridGame.ts";
 import type { ArchetypeId, DishItem, GridPlacement } from "../engine/grid/types.ts";
 import { DishIcon } from "./DishIcon.tsx";
 
@@ -84,11 +85,15 @@ function DishTypeRow({
   interactive,
   highlighted,
   onPick,
+  onPointerDown,
+  draggable = false,
 }: {
   group: DishGroup;
   interactive: boolean;
   highlighted?: boolean;
   onPick?: () => void;
+  onPointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  draggable?: boolean;
 }) {
   const content = (
     <>
@@ -205,10 +210,12 @@ function DishTypeRow({
       type="button"
       data-dish-group={group.archetype}
       data-highlighted={highlighted ? "true" : "false"}
+      onPointerDown={onPointerDown}
       onClick={onPick}
       style={{
         ...rowStyle,
-        cursor: "pointer",
+        cursor: draggable ? "grab" : "pointer",
+        touchAction: draggable ? "none" : "manipulation",
       }}
     >
       {content}
@@ -432,6 +439,58 @@ export function PinnedDishTray({
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const touchStartYRef = useRef<number | null>(null);
+  const pendingTrayDragRef = useRef<{
+    itemId: string;
+    startX: number;
+    startY: number;
+    triggered: boolean;
+  } | null>(null);
+  const suppressTrayClickRef = useRef(false);
+
+  const beginPendingTrayDrag = (itemId: string, e: React.PointerEvent) => {
+    if (!canDrag) return;
+    pendingTrayDragRef.current = {
+      itemId,
+      startX: e.clientX,
+      startY: e.clientY,
+      triggered: false,
+    };
+  };
+
+  useEffect(() => {
+    if (!canDrag) {
+      pendingTrayDragRef.current = null;
+      return;
+    }
+    const onMove = (e: PointerEvent) => {
+      const pending = pendingTrayDragRef.current;
+      if (!pending || pending.triggered) return;
+      if (exceededDragThreshold(pending.startX, pending.startY, e.clientX, e.clientY, DRAG_THRESHOLD_PX)) {
+        pending.triggered = true;
+        suppressTrayClickRef.current = true;
+        setClosing(false);
+        setHighlightedKey(null);
+        onStartDrag(pending.itemId);
+      }
+    };
+    const onUp = () => {
+      const pending = pendingTrayDragRef.current;
+      pendingTrayDragRef.current = null;
+      if (pending?.triggered) {
+        window.setTimeout(() => {
+          suppressTrayClickRef.current = false;
+        }, 80);
+      }
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [canDrag, onStartDrag]);
 
   const closeSheetSmoothly = () => {
     if (closing) return;
@@ -444,6 +503,7 @@ export function PinnedDishTray({
   };
 
   const handlePickGroup = (group: DishGroup) => {
+    if (suppressTrayClickRef.current) return;
     const nextItem = group.dirtyItems[0];
     if (!nextItem) return;
     setHighlightedKey(group.key);
@@ -599,7 +659,7 @@ export function PinnedDishTray({
                       {selectedDisplayName} ×{remainingOfSelectedType} left
                     </div>
                     <div style={{ fontSize: 11, fontWeight: 700, color: "#7a5310" }}>
-                      tap a slot to place
+                      {canDrag ? "drag or tap a slot" : "tap a slot to place"}
                     </div>
                   </div>
                 </button>
@@ -741,7 +801,7 @@ export function PinnedDishTray({
                   color: "rgba(232, 255, 252, 0.9)",
                 }}
               >
-                Tap a dish to select it · the list closes
+                Hold & drag onto the rack · or tap to select
               </p>
               <button
                 type="button"
@@ -772,7 +832,12 @@ export function PinnedDishTray({
                   key={g.key}
                   group={g}
                   interactive={true}
+                  draggable={canDrag}
                   highlighted={highlightedKey === g.key}
+                  onPointerDown={(e) => {
+                    const nextItem = g.dirtyItems[0];
+                    if (nextItem) beginPendingTrayDrag(nextItem.id, e);
+                  }}
                   onPick={() => handlePickGroup(g)}
                 />
               ))}

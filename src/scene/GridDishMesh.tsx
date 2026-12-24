@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import type { DishItem, FootprintDef } from "../engine/grid/index.ts";
 import { UNIT_CM, footprintBoundsCm } from "./gridCoords.ts";
@@ -14,13 +14,47 @@ export interface GridDishMeshProps {
   wobble?: boolean;
   translucentHost?: boolean;
   onClick?: () => void;
+  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void;
 }
 
-const GHOST_COLORS: Record<GhostKind, string> = {
-  valid: "#4cd964",
-  nest: "#9b6bff",
-  crevice: "#f6b93b",
-  invalid: "#ef4444",
+/**
+ * High-contrast ghost palette aligned with Virgil's v6 palette:
+ * - valid: warm cream-white (#FFF8E3) with saturated mustard (#F2B33D) outline/emissive so it pops off the green (#52d669) grid
+ * - invalid: tomato-coral (#EA5B45) with deep tomato (#B83C2B) outline
+ */
+export const GHOST_STYLE: Record<
+  GhostKind,
+  {
+    readonly meshFill: string;
+    readonly meshEmissive: string;
+    readonly padFill: string;
+    readonly padOutline: string;
+  }
+> = {
+  valid: {
+    meshFill: "#FFF8E3",
+    meshEmissive: "#F2B33D",
+    padFill: "#FFFDF5",
+    padOutline: "#F2B33D",
+  },
+  nest: {
+    meshFill: "#F7F0FF",
+    meshEmissive: "#8B5CF6",
+    padFill: "#FAF5FF",
+    padOutline: "#8B5CF6",
+  },
+  crevice: {
+    meshFill: "#FFF9E0",
+    meshEmissive: "#F2B33D",
+    padFill: "#FFFDF2",
+    padOutline: "#D97706",
+  },
+  invalid: {
+    meshFill: "#EA5B45",
+    meshEmissive: "#B83C2B",
+    padFill: "#FFE4DF",
+    padOutline: "#EA5B45",
+  },
 };
 
 function variantRimColor(variantId: string): string {
@@ -48,6 +82,7 @@ export function GridDishMesh({
   wobble,
   translucentHost,
   onClick,
+  onPointerDown,
 }: GridDishMeshProps) {
   const groupRef = useRef<THREE.Group>(null);
   const wobbleStartRef = useRef<number | null>(null);
@@ -61,10 +96,17 @@ export function GridDishMesh({
       const decay = Math.max(0, 1 - t * 2.4);
       g.rotation.z = Math.sin(t * 48) * 0.12 * decay;
       g.position.x = position[0] + Math.sin(t * 48) * 0.8 * decay;
+    } else if (ghost) {
+      wobbleStartRef.current = null;
+      g.rotation.z = 0;
+      g.position.x = position[0];
+      const pulse = 1 + Math.sin(state.clock.elapsedTime * 5.2) * 0.022;
+      g.scale.set(pulse, 1, pulse);
     } else {
       wobbleStartRef.current = null;
       g.rotation.z = 0;
       g.position.x = position[0];
+      g.scale.set(1, 1, 1);
     }
   });
 
@@ -72,12 +114,15 @@ export function GridDishMesh({
 
   const ghostMat = useMemo(() => {
     if (!ghost) return null;
+    const st = GHOST_STYLE[ghost];
     return new THREE.MeshStandardMaterial({
-      color: GHOST_COLORS[ghost],
+      color: st.meshFill,
+      emissive: st.meshEmissive,
+      emissiveIntensity: ghost === "invalid" ? 0.25 : 0.22,
       transparent: true,
-      opacity: ghost === "invalid" ? 0.62 : 0.5,
-      roughness: 0.45,
-      metalness: 0.05,
+      opacity: ghost === "invalid" ? 0.74 : 0.86,
+      roughness: 0.35,
+      metalness: 0.04,
       depthWrite: false,
     });
   }, [ghost]);
@@ -280,6 +325,12 @@ export function GridDishMesh({
     <group
       ref={groupRef}
       position={position}
+      onPointerDown={(e) => {
+        if (onPointerDown && !ghost) {
+          e.stopPropagation();
+          onPointerDown(e);
+        }
+      }}
       onClick={(e) => {
         if (onClick && !ghost) {
           e.stopPropagation();
@@ -322,6 +373,75 @@ export function CellPad({
           <meshBasicMaterial color="#ffffff" transparent opacity={Math.min(0.85, opacity + 0.2)} depthWrite={false} />
         </mesh>
       )}
+    </group>
+  );
+}
+
+/**
+ * High-contrast footprint pad for the active placement ghost:
+ * bright cream-white fill, thick saturated mustard (or tomato-coral) outer border,
+ * subtle pulsing animation, and a dark ink drop shadow so it stands out sharply over the green grid.
+ */
+export function GhostCellPad({
+  x,
+  z,
+  y,
+  kind,
+}: {
+  x: number;
+  z: number;
+  y: number;
+  kind: GhostKind;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const st = GHOST_STYLE[kind];
+  const size = UNIT_CM - 0.28;
+  const border = 0.46;
+  const inner = size - border * 2;
+  const edgeOffset = size / 2 - border / 2;
+
+  useFrame((state) => {
+    const g = groupRef.current;
+    if (!g) return;
+    const pulse = 1 + Math.sin(state.clock.elapsedTime * 5.2) * 0.032;
+    g.scale.set(pulse, 1, pulse);
+  });
+
+  return (
+    <group position={[x, y, z]}>
+      {/* Dark ink drop shadow underneath for crisp separation from the green grid */}
+      <mesh position={[0.26, -0.06, 0.32]} rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast}>
+        <planeGeometry args={[size + 0.16, size + 0.16]} />
+        <meshBasicMaterial color="#10292d" transparent opacity={0.42} depthWrite={false} />
+      </mesh>
+
+      {/* Pulsing cream fill + thick saturated outline */}
+      <group ref={groupRef}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast}>
+          <planeGeometry args={[inner, inner]} />
+          <meshBasicMaterial color={st.padFill} transparent opacity={0.94} depthWrite={false} />
+        </mesh>
+        {/* Top border */}
+        <mesh position={[0, 0.04, -edgeOffset]} rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast}>
+          <planeGeometry args={[size, border]} />
+          <meshBasicMaterial color={st.padOutline} transparent opacity={0.98} depthWrite={false} />
+        </mesh>
+        {/* Bottom border */}
+        <mesh position={[0, 0.04, edgeOffset]} rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast}>
+          <planeGeometry args={[size, border]} />
+          <meshBasicMaterial color={st.padOutline} transparent opacity={0.98} depthWrite={false} />
+        </mesh>
+        {/* Left border */}
+        <mesh position={[-edgeOffset, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast}>
+          <planeGeometry args={[border, inner]} />
+          <meshBasicMaterial color={st.padOutline} transparent opacity={0.98} depthWrite={false} />
+        </mesh>
+        {/* Right border */}
+        <mesh position={[edgeOffset, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={noRaycast}>
+          <planeGeometry args={[border, inner]} />
+          <meshBasicMaterial color={st.padOutline} transparent opacity={0.98} depthWrite={false} />
+        </mesh>
+      </group>
     </group>
   );
 }

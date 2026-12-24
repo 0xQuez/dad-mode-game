@@ -85,3 +85,52 @@ describe("nextSelectedAfterPlacement (Christian playtest rule)", () => {
     expect(nextSelectedAfterPlacement(pan, rest)).toBeNull();
   });
 });
+
+
+describe("hold-and-drag state helpers", () => {
+  it("separates a tap from a drag using the 7px movement threshold", async () => {
+    const { DRAG_THRESHOLD_PX, exceededDragThreshold } = await import("./useGridGame.ts");
+    expect(DRAG_THRESHOLD_PX).toBe(7);
+    expect(exceededDragThreshold(100, 100, 104, 103)).toBe(false); // 5 px < 7 px -> tap
+    expect(exceededDragThreshold(100, 100, 107, 100)).toBe(true);  // 7 px -> drag
+    expect(exceededDragThreshold(100, 100, 105, 105)).toBe(true);  // ~7.07 px -> drag
+  });
+
+  it("removes a dragged host together with any nested guests (so snap-back restores both)", async () => {
+    const { removeWithNestedGuests } = await import("./useGridGame.ts");
+    const placements = [
+      { itemId: "pot", rack: "bottom" as const, x: 3, z: 4, orientationId: "upsideDown_S" },
+      { itemId: "bowl", rack: "bottom" as const, x: 3, z: 4, orientationId: "upsideDown", hostItemId: "pot" },
+      { itemId: "s1", rack: "top" as const, x: 1, z: 2, orientationId: "upright_EW" },
+    ];
+    const remaining = removeWithNestedGuests(placements, "pot");
+    expect(remaining.map((p) => p.itemId)).toEqual(["s1"]);
+  });
+
+  it("resolves live invalid-drop reason pills while dragging over blocked cells", async () => {
+    const { resolveLiveDragReason } = await import("./useGridGame.ts");
+    const { GRID_LEVELS, buildRacksForLevel, validAnchorsFor } = await import("../engine/grid/index.ts");
+    const l1 = GRID_LEVELS[0];
+    const racks = buildRacksForLevel(l1.foldedProngBanks);
+    const itemMap = new Map(l1.items.map((i) => [i.id, i]));
+    const pot = itemMap.get("pot")!;
+
+    // Saucepan dragged over the top rack -> live "Bottom rack only" pill
+    const topAnchors = validAnchorsFor(pot, "upsideDown_S", racks.top, [], itemMap);
+    const reason = resolveLiveDragReason(pot, "upsideDown_S", racks.top, { x: 4, z: 4 }, [], itemMap, topAnchors);
+    expect(reason).toEqual({ code: "WRONG_RACK", reason: "Bottom rack only" });
+
+    // Valid cell on bottom rack -> null (no error pill)
+    const botAnchors = validAnchorsFor(pot, "upsideDown_S", racks.bottom, [], itemMap);
+    const valid = resolveLiveDragReason(pot, "upsideDown_S", racks.bottom, { x: 3, z: 4 }, [], itemMap, botAnchors);
+    expect(valid).toBeNull();
+  });
+
+  it("uses a high-contrast cream/mustard ghost treatment distinct from the green valid grid", async () => {
+    const { GHOST_STYLE } = await import("../scene/GridDishMesh.tsx");
+    expect(GHOST_STYLE.valid.padFill).toBe("#FFFDF5");
+    expect(GHOST_STYLE.valid.padOutline).toBe("#F2B33D");
+    expect(GHOST_STYLE.valid.meshFill).toBe("#FFF8E3");
+    expect(GHOST_STYLE.invalid.padOutline).toBe("#EA5B45");
+  });
+});

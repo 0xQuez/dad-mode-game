@@ -197,6 +197,65 @@ export function nextSelectedAfterPlacement(
   return sameArch ? sameArch.id : null;
 }
 
+export const DRAG_THRESHOLD_PX = 7;
+
+export function exceededDragThreshold(
+  startX: number,
+  startY: number,
+  curX: number,
+  curY: number,
+  thresholdPx: number = DRAG_THRESHOLD_PX,
+): boolean {
+  const dx = curX - startX;
+  const dy = curY - startY;
+  return dx * dx + dy * dy >= thresholdPx * thresholdPx;
+}
+
+export interface DragOrigin {
+  readonly itemId: string;
+  readonly source: "rack" | "inventory";
+  /** Snapshot of placements before lifting from the rack, used to snap back on invalid drop. */
+  readonly previousPlacements?: readonly GridPlacement[];
+  readonly originalPlacement?: GridPlacement;
+}
+
+/** Remove an item and any guests nested inside it (transitively). */
+export function removeWithNestedGuests(
+  placements: readonly GridPlacement[],
+  itemId: string,
+): GridPlacement[] {
+  const toRemove = new Set<string>([itemId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const p of placements) {
+      if (p.hostItemId && toRemove.has(p.hostItemId) && !toRemove.has(p.itemId)) {
+        toRemove.add(p.itemId);
+        changed = true;
+      }
+    }
+  }
+  return placements.filter((p) => !toRemove.has(p.itemId));
+}
+
+/** Live invalid-drop reason while hovering/dragging over a cell that has no valid anchor. */
+export function resolveLiveDragReason(
+  item: DishItem | null,
+  orientationId: string | null,
+  rack: RackGridSpec,
+  hoverCell: { x: number; z: number } | null,
+  placements: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+  validAnchors: readonly ValidAnchor[],
+): { code: DropErrorCode; reason: string } | null {
+  if (!item || !orientationId || !hoverCell) return null;
+  const resolved = resolveTapAnchor(hoverCell.x, hoverCell.z, item, orientationId, validAnchors);
+  if (resolved) return null;
+  const check = validatePlacement(item, orientationId, rack, hoverCell.x, hoverCell.z, placements, itemMap);
+  if (check.ok) return { code: "OVERLAP", reason: "Doesn't fit here" };
+  return { code: check.code, reason: check.reason };
+}
+
 export interface GridGameState {
   phase: GamePhase;
   level: LevelGridConfig;
@@ -217,6 +276,8 @@ export interface GridGameState {
   blockedFeedback: BlockedFeedback | null;
   hoverCell: { x: number; z: number } | null;
   draggingItemId: string | null;
+  dragOrigin: DragOrigin | null;
+  liveDragReason: { code: DropErrorCode; reason: string } | null;
   lastScore: GridScoreBreakdown | null;
   // Derived helpers
   itemMap: ReadonlyMap<string, DishItem>;
@@ -245,6 +306,10 @@ export interface GridGameState {
   updateSettings: (patch: Partial<GridGameSettings>) => void;
   setHoverCell: (cell: { x: number; z: number } | null) => void;
   setDraggingItemId: (itemId: string | null) => void;
+  beginDragPlacedItem: (itemId: string) => void;
+  beginDragInventoryItem: (itemId: string) => void;
+  finishDragAtCell: (x: number, z: number) => boolean;
+  finishDragOffRack: () => void;
   tryPlaceAtCell: (x: number, z: number, overrideItemId?: string) => boolean;
   pickupPlacedItem: (itemId: string) => void;
   undo: () => void;
@@ -275,6 +340,12 @@ export function useGridGame(): GridGameState {
   const [blockedFeedback, setBlockedFeedback] = useState<BlockedFeedback | null>(null);
   const [hoverCell, setHoverCell] = useState<{ x: number; z: number } | null>(null);
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
+  const [dragOrigin, setDragOrigin] = useState<DragOrigin | null>(null);
+  const dragOriginRef = useRef<DragOrigin | null>(null);
+  const updateDragOrigin = useCallback((origin: DragOrigin | null) => {
+    dragOriginRef.current = origin;
+    setDragOrigin(origin);
+  }, []);
   const [lastScore, setLastScore] = useState<GridScoreBreakdown | null>(null);
 
   const timersRef = useRef<number[]>([]);
@@ -356,6 +427,19 @@ export function useGridGame(): GridGameState {
     return validAnchorsFor(selectedItem, selectedOrientationId, racks[activeRack], placements, itemMap);
   }, [phase, selectedItem, selectedOrientationId, placedIds, racks, activeRack, placements, itemMap]);
 
+  const liveDragReason = useMemo(() => {
+    if (phase !== "overhead" || !draggingItemId || !hoverCell) return null;
+    return resolveLiveDragReason(
+      selectedItem,
+      selectedOrientationId,
+      racks[activeRack],
+      hoverCell,
+      placements,
+      itemMap,
+      validAnchors,
+    );
+  }, [phase, draggingItemId, hoverCell, selectedItem, selectedOrientationId, racks, activeRack, placements, itemMap, validAnchors]);
+
   const liveMatchingSets = useMemo(
     () => findMatchingSets(placements, itemMap),
     [placements, itemMap],
@@ -435,8 +519,9 @@ export function useGridGame(): GridGameState {
     setBlockedFeedback(null);
     setHoverCell(null);
     setDraggingItemId(null);
+    updateDragOrigin(null);
     setPhase("front");
-  }, []);
+  }, [updateDragOrigin]);
 
   const swapRack = useCallback(() => {
     if (swappingRack) return;
@@ -557,28 +642,179 @@ export function useGridGame(): GridGameState {
   const pickupPlacedItem = useCallback(
     (itemId: string) => {
       if (!placedIds.has(itemId)) return;
-      // Also remove any guests nested inside this host so we don't leave orphans
-      const toRemove = new Set<string>([itemId]);
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (const p of placements) {
-          if (p.hostItemId && toRemove.has(p.hostItemId) && !toRemove.has(p.itemId)) {
-            toRemove.add(p.itemId);
-            changed = true;
-          }
-        }
-      }
       sfx.playClick();
       vibrate(10);
       setUndoStack((prev) => [...prev, placements]);
-      setPlacements((prev) => prev.filter((p) => !toRemove.has(p.itemId)));
+      setPlacements((prev) => removeWithNestedGuests(prev, itemId));
       setSelectedItemId(itemId);
       setBlockedFeedback(null);
       setInventoryExpanded(false);
     },
     [placedIds, placements, vibrate],
   );
+
+  const beginDragPlacedItem = useCallback(
+    (itemId: string) => {
+      const orig = placements.find((p) => p.itemId === itemId);
+      if (!orig) return;
+      const snapshot = placements;
+      sfx.playClick();
+      vibrate(10);
+      updateDragOrigin({
+        itemId,
+        source: "rack",
+        previousPlacements: snapshot,
+        originalPlacement: orig,
+      });
+      setOrientations((prev) => ({ ...prev, [itemId]: orig.orientationId }));
+      setPlacements(removeWithNestedGuests(snapshot, itemId));
+      setSelectedItemId(itemId);
+      setDraggingItemId(itemId);
+      setBlockedFeedback(null);
+      setInventoryExpanded(false);
+    },
+    [placements, updateDragOrigin, vibrate],
+  );
+
+  const beginDragInventoryItem = useCallback(
+    (itemId: string) => {
+      if (placedIds.has(itemId)) return;
+      sfx.playClick();
+      vibrate(10);
+      updateDragOrigin({ itemId, source: "inventory" });
+      setSelectedItemId(itemId);
+      setDraggingItemId(itemId);
+      setBlockedFeedback(null);
+      setInventoryExpanded(false);
+    },
+    [placedIds, updateDragOrigin, vibrate],
+  );
+
+  const finishDragAtCell = useCallback(
+    (x: number, z: number): boolean => {
+      const origin = dragOriginRef.current;
+      const targetId = origin?.itemId ?? draggingItemId ?? selectedItemId;
+      if (!targetId) {
+        setDraggingItemId(null);
+        updateDragOrigin(null);
+        setHoverCell(null);
+        return false;
+      }
+      const item = itemMap.get(targetId);
+      if (!item) {
+        setDraggingItemId(null);
+        updateDragOrigin(null);
+        setHoverCell(null);
+        return false;
+      }
+
+      const orientId = orientations[item.id] ?? defaultOrientationId(item.archetype);
+      const rack = racks[activeRack];
+      const anchors = validAnchorsFor(item, orientId, rack, placements, itemMap);
+      const resolved = resolveTapAnchor(x, z, item, orientId, anchors);
+
+      if (resolved) {
+        const nextPlacement: GridPlacement = {
+          itemId: item.id,
+          rack: activeRack,
+          x: resolved.x,
+          z: resolved.z,
+          orientationId: orientId,
+          ...(resolved.hostItemId ? { hostItemId: resolved.hostItemId } : {}),
+        };
+        const nextPlacements = [...placements, nextPlacement];
+        const orig = origin?.originalPlacement;
+        const actuallyChanged =
+          !orig ||
+          orig.rack !== nextPlacement.rack ||
+          orig.x !== nextPlacement.x ||
+          orig.z !== nextPlacement.z ||
+          orig.orientationId !== nextPlacement.orientationId ||
+          orig.hostItemId !== nextPlacement.hostItemId;
+
+        if (actuallyChanged) {
+          setUndoStack((prev) => [...prev, origin?.previousPlacements ?? placements]);
+        }
+        setPlacements(nextPlacements);
+        setBlockedFeedback(null);
+        setHoverCell(null);
+        setDraggingItemId(null);
+        updateDragOrigin(null);
+        if (resolved.hostItemId) sfx.playNest();
+        else sfx.playPlace(item.archetype === "saucepan");
+        vibrate(15);
+
+        if (origin?.source === "rack") {
+          setSelectedItemId(null);
+        } else {
+          const remaining = level.items.filter(
+            (it) => it.id !== item.id && !placedIds.has(it.id),
+          );
+          setSelectedItemId(nextSelectedAfterPlacement(item, remaining));
+        }
+        return true;
+      }
+
+      // Invalid drop! Show reason pill + wobble, and snap back to original slot (or inventory)
+      const check = validatePlacement(item, orientId, rack, x, z, placements, itemMap);
+      const code: DropErrorCode = check.ok ? "OVERLAP" : check.code;
+      const reason = check.ok ? "Doesn't fit here" : check.reason;
+      const feedback: BlockedFeedback = {
+        code,
+        reason,
+        rack: activeRack,
+        x,
+        z,
+        itemId: item.id,
+        orientationId: orientId,
+        ts: Date.now(),
+      };
+      setBlockedFeedback(feedback);
+      sfx.playThud(false);
+      vibrate([25, 30, 25]);
+      const ts = feedback.ts;
+      schedule(() => {
+        setBlockedFeedback((cur) => (cur && cur.ts === ts ? null : cur));
+      }, 2200);
+
+      if (origin?.source === "rack" && origin.previousPlacements) {
+        setPlacements(origin.previousPlacements);
+        setSelectedItemId(null);
+      }
+      setHoverCell(null);
+      setDraggingItemId(null);
+      updateDragOrigin(null);
+      return false;
+    },
+    [
+      draggingItemId,
+      selectedItemId,
+      itemMap,
+      orientations,
+      racks,
+      activeRack,
+      placements,
+      placedIds,
+      level.items,
+      schedule,
+      updateDragOrigin,
+      vibrate,
+    ],
+  );
+
+  const finishDragOffRack = useCallback(() => {
+    const origin = dragOriginRef.current;
+    if (origin?.source === "rack" && origin.previousPlacements) {
+      // Released off the rack -> return placed dish back to dirty list!
+      setUndoStack((prev) => [...prev, origin.previousPlacements!]);
+      setSelectedItemId(null);
+      sfx.playClick();
+      vibrate(10);
+    }
+    setHoverCell(null);
+    setDraggingItemId(null);
+    updateDragOrigin(null);
+  }, [updateDragOrigin, vibrate]);
 
   const undo = useCallback(() => {
     if (undoStack.length === 0) return;
@@ -673,6 +909,8 @@ export function useGridGame(): GridGameState {
     blockedFeedback,
     hoverCell,
     draggingItemId,
+    dragOrigin,
+    liveDragReason,
     lastScore,
     itemMap,
     placedIds,
@@ -699,6 +937,10 @@ export function useGridGame(): GridGameState {
     updateSettings,
     setHoverCell,
     setDraggingItemId,
+    beginDragPlacedItem,
+    beginDragInventoryItem,
+    finishDragAtCell,
+    finishDragOffRack,
     tryPlaceAtCell,
     pickupPlacedItem,
     undo,

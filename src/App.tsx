@@ -39,7 +39,7 @@ export default function App() {
   const showPinnedTray = game.phase === "front" || game.phase === "overhead";
 
   return (
-    <main style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden" }}>
+    <main style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden", touchAction: "none" }}>
       {show3D && (
         <GridDishwasherScene
           phase={game.phase}
@@ -58,7 +58,9 @@ export default function App() {
           onHoverCell={game.setHoverCell}
           onTapCell={game.tryPlaceAtCell}
           onPickupItem={game.pickupPlacedItem}
-          onEndDrag={() => game.setDraggingItemId(null)}
+          onBeginDragPlaced={game.beginDragPlacedItem}
+          onFinishDragAtCell={game.finishDragAtCell}
+          onFinishDragOffRack={game.finishDragOffRack}
           onProjectedRacks={setProjectedRacks}
           transitionSample={game.phase === "transition" ? transitionSample : null}
         />
@@ -124,6 +126,10 @@ export default function App() {
           validAnchors={game.validAnchors}
           canUndo={game.undoStack.length > 0}
           blockedFeedback={game.blockedFeedback}
+          draggingItemId={game.draggingItemId}
+          dragSource={game.dragOrigin?.source ?? null}
+          hoverCell={game.hoverCell}
+          liveDragReason={game.liveDragReason}
           liveMatchingSets={game.liveMatchingSets}
           liveNestCount={game.liveNestCount}
           liveCreviceIds={game.liveCreviceIds}
@@ -164,7 +170,7 @@ export default function App() {
             onSelectItem={game.selectItem}
             onPickupItem={game.pickupPlacedItem}
             isFrontView={game.phase === "front"}
-            onStartDrag={game.setDraggingItemId}
+            onStartDrag={game.beginDragInventoryItem}
             onRequestStartWash={game.requestStartWash}
           />
         </div>

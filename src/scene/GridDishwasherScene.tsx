@@ -1,5 +1,5 @@
 import type { TransitionSample } from "./transitionTimeline.ts";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
@@ -12,6 +12,7 @@ import type {
   ValidAnchor,
 } from "../engine/grid/index.ts";
 import type { BlockedFeedback, GamePhase, OverheadAngle } from "../state/useGridGame.ts";
+import { DRAG_THRESHOLD_PX, exceededDragThreshold } from "../state/useGridGame.ts";
 import {
   BOTTOM_FLOOR_Y,
   GRID_COLS,
@@ -26,7 +27,7 @@ import {
   worldToAnchorCell,
   worldToCell,
 } from "./gridCoords.ts";
-import { CellPad, GridDishMesh } from "./GridDishMesh.tsx";
+import { CellPad, GhostCellPad, GridDishMesh } from "./GridDishMesh.tsx";
 import {
   computeFrontCameraFit,
   projectRackOutline,
@@ -51,7 +52,9 @@ export interface GridDishwasherSceneProps {
   onHoverCell: (cell: { x: number; z: number } | null) => void;
   onTapCell: (x: number, z: number, overrideItemId?: string) => boolean;
   onPickupItem: (itemId: string) => void;
-  onEndDrag: () => void;
+  onBeginDragPlaced: (itemId: string) => void;
+  onFinishDragAtCell: (x: number, z: number) => void;
+  onFinishDragOffRack: () => void;
   transitionSample?: TransitionSample | null;
   onProjectedRacks?: (racks: ProjectedRacks | null) => void;
 }
@@ -385,7 +388,9 @@ function SceneContent(props: GridDishwasherSceneProps) {
     onHoverCell,
     onTapCell,
     onPickupItem,
-    onEndDrag,
+    onBeginDragPlaced,
+    onFinishDragAtCell,
+    onFinishDragOffRack,
     onProjectedRacks,
     transitionSample,
   } = props;
@@ -518,6 +523,80 @@ function SceneContent(props: GridDishwasherSceneProps) {
   });
 
   // Global pointer tracking while dragging a dish from the bottom tray onto the 3D rack
+  // Hold-and-drag detection (7 px threshold) on already-placed dishes in the active rack
+  const pendingRackDragRef = useRef<{
+    itemId: string;
+    startX: number;
+    startY: number;
+    triggered: boolean;
+  } | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  const findPlacedAtCell = useCallback(
+    (rackId: RackId, cx: number, cz: number): GridPlacement | null => {
+      // Check guests first (topmost), then hosts
+      const onRack = placements
+        .filter((p) => p.rack === rackId)
+        .sort((a, b) => (a.hostItemId ? 0 : 1) - (b.hostItemId ? 0 : 1));
+      for (const p of onRack) {
+        const it = itemMap.get(p.itemId);
+        if (!it) continue;
+        const fp = getFootprint(it.archetype, p.orientationId);
+        for (const c of fp.cells) {
+          if (p.x + c.dx === cx && p.z + c.dz === cz) return p;
+        }
+      }
+      return null;
+    },
+    [placements, itemMap],
+  );
+
+  const handlePlacedDishPointerDown = useCallback(
+    (itemId: string, e: ThreeEvent<PointerEvent>) => {
+      if (!isOverhead) return;
+      pendingRackDragRef.current = {
+        itemId,
+        startX: e.nativeEvent.clientX,
+        startY: e.nativeEvent.clientY,
+        triggered: false,
+      };
+    },
+    [isOverhead],
+  );
+
+  useEffect(() => {
+    if (!isOverhead) {
+      pendingRackDragRef.current = null;
+      return;
+    }
+    const onMove = (e: PointerEvent) => {
+      const pending = pendingRackDragRef.current;
+      if (!pending || pending.triggered) return;
+      if (exceededDragThreshold(pending.startX, pending.startY, e.clientX, e.clientY, DRAG_THRESHOLD_PX)) {
+        pending.triggered = true;
+        suppressNextClickRef.current = true;
+        onBeginDragPlaced(pending.itemId);
+      }
+    };
+    const onUp = () => {
+      const pending = pendingRackDragRef.current;
+      pendingRackDragRef.current = null;
+      if (pending?.triggered) {
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 80);
+      }
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [isOverhead, onBeginDragPlaced]);
+
   useEffect(() => {
     if (!draggingItemId || !isOverhead) return;
     const item = itemMap.get(draggingItemId);
@@ -539,10 +618,10 @@ function SceneContent(props: GridDishwasherSceneProps) {
       const localX = hitPoint.x;
       const localZ = hitPoint.z - RACK_PULL_OUT_Z;
       if (
-        localX < -RACK_HALF_W_CM - 6 ||
-        localX > RACK_HALF_W_CM + 6 ||
-        localZ < -RACK_HALF_D_CM - 6 ||
-        localZ > RACK_HALF_D_CM + 6
+        localX < -RACK_HALF_W_CM - 3 ||
+        localX > RACK_HALF_W_CM + 3 ||
+        localZ < -RACK_HALF_D_CM - 3 ||
+        localZ > RACK_HALF_D_CM + 3
       ) {
         return null;
       }
@@ -557,10 +636,10 @@ function SceneContent(props: GridDishwasherSceneProps) {
     const handleUp = (e: PointerEvent) => {
       const cell = projectClient(e.clientX, e.clientY);
       if (cell) {
-        onTapCell(cell.x, cell.z, draggingItemId);
+        onFinishDragAtCell(cell.x, cell.z);
+      } else {
+        onFinishDragOffRack();
       }
-      onHoverCell(null);
-      onEndDrag();
     };
 
     window.addEventListener("pointermove", handleMove, { passive: true });
@@ -580,8 +659,8 @@ function SceneContent(props: GridDishwasherSceneProps) {
     camera,
     gl.domElement,
     onHoverCell,
-    onTapCell,
-    onEndDrag,
+    onFinishDragAtCell,
+    onFinishDragOffRack,
   ]);
 
   // Compute highlighted cells for the active rack
@@ -694,21 +773,48 @@ function SceneContent(props: GridDishwasherSceneProps) {
 
     return (
       <group>
-        {/* Invisible raycast capture plane covering the 52x48cm rack while placing a dish */}
-        {selectedItem && (
+        {/* Invisible raycast capture plane covering the 52x48cm rack for hover, tap-to-place, and generous placed-dish grab */}
         <mesh
-          position={[0, 16, 0]}
+          position={[0, 0.02, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
-          onPointerMove={(e) => handleRackPointerMove(rackId, e)}
+          onPointerDown={(e) => {
+            if (rackId !== activeRack) return;
+            const cell = projectEventToFloor(e, rackFloorY(rackId));
+            if (!cell) return;
+            const hit = findPlacedAtCell(rackId, cell.x, cell.z);
+            if (!hit) return;
+            const canNestHere =
+              Boolean(selectedItem) && validAnchors.some((a) => a.hostItemId === hit.itemId);
+            if (!canNestHere) {
+              e.stopPropagation();
+              handlePlacedDishPointerDown(hit.itemId, e);
+            }
+          }}
+          onPointerMove={(e) => {
+            if (selectedItem) handleRackPointerMove(rackId, e);
+          }}
           onPointerOut={() => {
             if (!draggingItemId) onHoverCell(null);
           }}
-          onClick={(e) => handleRackClick(rackId, e)}
+          onClick={(e) => {
+            if (suppressNextClickRef.current) return;
+            const cell = projectEventToFloor(e, rackFloorY(rackId));
+            if (cell && rackId === activeRack) {
+              const hit = findPlacedAtCell(rackId, cell.x, cell.z);
+              const canNestHere =
+                hit && Boolean(selectedItem) && validAnchors.some((a) => a.hostItemId === hit.itemId);
+              if (hit && !canNestHere) {
+                e.stopPropagation();
+                onPickupItem(hit.itemId);
+                return;
+              }
+            }
+            if (selectedItem) handleRackClick(rackId, e);
+          }}
         >
           <planeGeometry args={[GRID_COLS * UNIT_CM, GRID_ROWS * UNIT_CM]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
-        )}
 
         {/* Glowing green valid slots */}
         {highlightedCells.green.map((k) => {
@@ -762,22 +868,13 @@ function SceneContent(props: GridDishwasherSceneProps) {
               const wx = ghostPreview.x + c.dx;
               const wz = ghostPreview.z + c.dz;
               if (wx < 0 || wx >= GRID_COLS || wz < 0 || wz >= GRID_ROWS) return null;
-              const color =
-                ghostPreview.kind === "invalid"
-                  ? "#ef4444"
-                  : ghostPreview.kind === "nest"
-                    ? "#a57bff"
-                    : ghostPreview.kind === "crevice"
-                      ? "#f6b93b"
-                      : "#38bdf8";
               return (
-                <CellPad
+                <GhostCellPad
                   key={`gh-${idx}`}
                   x={cellCenterX(wx)}
                   z={cellCenterZ(wz)}
-                  y={padY + 0.12}
-                  color={color}
-                  opacity={0.78}
+                  y={padY + 0.16}
+                  kind={ghostPreview.kind}
                 />
               );
             })}
@@ -835,6 +932,12 @@ function SceneContent(props: GridDishwasherSceneProps) {
         const item = itemMap.get(p.itemId);
         if (!item) return null;
         const fp = getFootprint(item.archetype, p.orientationId);
+        const canReceiveSelectedNest =
+          isOverhead &&
+          rackId === activeRack &&
+          Boolean(selectedItem) &&
+          validAnchors.some((a) => a.hostItemId === p.itemId);
+
         return (
           <GridDishMesh
             key={p.itemId}
@@ -842,7 +945,23 @@ function SceneContent(props: GridDishwasherSceneProps) {
             footprint={fp}
             position={[cellCenterX(p.x), 0.05, cellCenterZ(p.z)]}
             translucentHost={translucentHostIds.has(p.itemId)}
-            onClick={isOverhead && rackId === activeRack ? () => onPickupItem(p.itemId) : undefined}
+            onPointerDown={
+              isOverhead && rackId === activeRack && !canReceiveSelectedNest
+                ? (e) => handlePlacedDishPointerDown(p.itemId, e)
+                : undefined
+            }
+            onClick={
+              isOverhead && rackId === activeRack
+                ? () => {
+                    if (suppressNextClickRef.current) return;
+                    if (canReceiveSelectedNest) {
+                      onTapCell(p.x, p.z);
+                      return;
+                    }
+                    onPickupItem(p.itemId);
+                  }
+                : undefined
+            }
           />
         );
       });
@@ -900,6 +1019,7 @@ export function GridDishwasherScene(props: GridDishwasherSceneProps) {
       }}
     >
       <Canvas
+        style={{ touchAction: "none" }}
         shadows
         dpr={[1, 2]}
         camera={{ fov: 40, near: 1, far: 450, position: [0, 44, 118] }}

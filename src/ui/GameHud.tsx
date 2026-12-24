@@ -1,5 +1,5 @@
 import { FOOTPRINTS } from "../engine/grid/index.ts";
-import type { DishItem, MatchingSetAward, RackId, ValidAnchor } from "../engine/grid/index.ts";
+import type { DishItem, DropErrorCode, MatchingSetAward, RackId, ValidAnchor } from "../engine/grid/index.ts";
 import type { BlockedFeedback, GamePhase, OverheadAngle } from "../state/useGridGame.ts";
 import type { ProjectedRacks } from "../scene/rackProjection.ts";
 import { DishIcon } from "./DishIcon.tsx";
@@ -17,6 +17,10 @@ export function GameHud({
   validAnchors,
   canUndo,
   blockedFeedback,
+  draggingItemId,
+  dragSource,
+  hoverCell,
+  liveDragReason,
   liveMatchingSets,
   liveNestCount,
   liveCreviceIds,
@@ -44,6 +48,10 @@ export function GameHud({
   validAnchors: readonly ValidAnchor[];
   canUndo: boolean;
   blockedFeedback: BlockedFeedback | null;
+  draggingItemId: string | null;
+  dragSource: "rack" | "inventory" | null;
+  hoverCell: { x: number; z: number } | null;
+  liveDragReason: { code: DropErrorCode; reason: string } | null;
   liveMatchingSets: readonly MatchingSetAward[];
   liveNestCount: number;
   liveCreviceIds: readonly string[];
@@ -276,6 +284,78 @@ export function GameHud({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Live Drag Invalid Reason Pill (while dragging over an invalid cell) */}
+      {isOverhead && draggingItemId && liveDragReason && !blockedFeedback && (
+        <div
+          data-live-drag-reason="true"
+          role="status"
+          style={{
+            position: "fixed",
+            top: "17%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 32,
+            pointerEvents: "none",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "8px 16px",
+            borderRadius: 999,
+            background: "#EA5B45",
+            color: "#ffffff",
+            fontWeight: 800,
+            fontSize: 14,
+            boxShadow: "0 4px 0 #B83C2B, 0 8px 18px rgba(10, 34, 34, 0.28)",
+          }}
+        >
+          <span
+            style={{
+              width: 20,
+              height: 20,
+              borderRadius: "50%",
+              background: "rgba(255,255,255,0.22)",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontWeight: 800,
+              fontSize: 12,
+            }}
+          >
+            ✕
+          </span>
+          {liveDragReason.reason}
+        </div>
+      )}
+
+      {/* Off-Rack Return-to-Dirty-Dishes Hint Pill (when dragging a placed dish off the rack) */}
+      {isOverhead && draggingItemId && dragSource === "rack" && !hoverCell && (
+        <div
+          data-drag-off-rack-pill="true"
+          role="status"
+          style={{
+            position: "fixed",
+            top: "17%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 32,
+            pointerEvents: "none",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 7,
+            padding: "8px 16px",
+            borderRadius: 999,
+            background: "#FFF8E3",
+            border: "2.5px solid #F2B33D",
+            color: "#5A3A05",
+            fontWeight: 800,
+            fontSize: 13.5,
+            boxShadow: "0 4px 0 #C98A1E, 0 8px 18px rgba(10, 34, 34, 0.24)",
+          }}
+        >
+          ↩ Release to return to dirty dishes
         </div>
       )}
 
