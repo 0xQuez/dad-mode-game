@@ -18,8 +18,6 @@ export function GameHud({
   canUndo,
   blockedFeedback,
   draggingItemId,
-  dragSource,
-  hoverCell,
   liveDragReason,
   liveMatchingSets,
   liveNestCount,
@@ -30,9 +28,7 @@ export function GameHud({
   onUndo,
   onOpenSettings,
   onOpenRack,
-  onSwapRack,
   onCycleOrientation,
-  onRequestStartWash,
   onCancelEarlyWash,
   onConfirmStartWash,
 }: {
@@ -70,7 +66,6 @@ export function GameHud({
   const isFront = phase === "front";
   const isOverhead = phase === "overhead";
   const isWashing = phase === "washing";
-  const allLoaded = unplacedItems.length === 0;
   const leftover = unplacedItems.length;
   const canRotate = selectedItem ? FOOTPRINTS[selectedItem.archetype].length > 1 : false;
   const hasNestOption = validAnchors.some((a) => a.hostItemId);
@@ -330,35 +325,6 @@ export function GameHud({
         </div>
       )}
 
-      {/* Off-Rack Return-to-Dirty-Dishes Hint Pill (when dragging a placed dish off the rack) */}
-      {isOverhead && draggingItemId && dragSource === "rack" && !hoverCell && (
-        <div
-          data-drag-off-rack-pill="true"
-          role="status"
-          style={{
-            position: "fixed",
-            top: "17%",
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 32,
-            pointerEvents: "none",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 7,
-            padding: "8px 16px",
-            borderRadius: 999,
-            background: "#FFF8E3",
-            border: "2.5px solid #F2B33D",
-            color: "#5A3A05",
-            fontWeight: 800,
-            fontSize: 13.5,
-            boxShadow: "0 4px 0 #C98A1E, 0 8px 18px rgba(10, 34, 34, 0.24)",
-          }}
-        >
-          ↩ Release to return to dirty dishes
-        </div>
-      )}
-
       {/* Blocked Drop Reason Pill (centered over rack with wobble) */}
       {isOverhead && blockedFeedback && (
         <div
@@ -485,103 +451,6 @@ export function GameHud({
               </button>
             );
           })}
-        </div>
-      )}
-
-      {/* Overhead View Bottom Controls: Swap Rack + Start Wash */}
-      {isOverhead && (
-        <div
-          style={{
-            position: "fixed",
-            left: "50%",
-            bottom: 80,
-            transform: "translateX(-50%)",
-            width: "100%",
-            maxWidth: 420,
-            padding: "0 14px",
-            zIndex: 25,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 8,
-            pointerEvents: "none",
-          }}
-        >
-          {/* Early-wash live warning pills when partially loaded */}
-          {placedCount > 0 && !allLoaded && (
-            <div style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-              <span
-                style={{
-                  padding: "3px 10px",
-                  borderRadius: 999,
-                  background: "rgba(18, 66, 68, 0.85)",
-                  color: "#e6faf8",
-                  fontSize: 11.5,
-                  fontWeight: 700,
-                }}
-              >
-                3 stars need a full load
-              </span>
-              <span
-                style={{
-                  padding: "4px 11px",
-                  borderRadius: 999,
-                  background: "#e5483b",
-                  color: "#ffffff",
-                  fontSize: 12,
-                  fontWeight: 800,
-                  boxShadow: "0 3px 0 #a9281e",
-                }}
-              >
-                −150 pts × {leftover} leftover
-              </span>
-            </div>
-          )}
-
-          <div
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 10,
-              pointerEvents: "auto",
-            }}
-          >
-            <button
-              type="button"
-              className="btn-3d btn-gold"
-              onClick={onSwapRack}
-              style={{
-                padding: "11px 22px",
-                fontSize: 18,
-                minWidth: placedCount > 0 ? 124 : 168,
-              }}
-            >
-              {activeRack === "top" ? "↓ Bottom" : "↑ Top"}
-            </button>
-
-            {placedCount > 0 && !allLoaded && (
-              <button
-                type="button"
-                className={`btn-3d ${allLoaded ? "btn-green anim-pulse-gold" : "btn-white"}`}
-                onClick={onRequestStartWash}
-                style={{
-                  flex: 1,
-                  padding: "11px 18px",
-                  fontSize: 18,
-                  color: allLoaded ? "#ffffff" : "#156d67",
-                }}
-              >
-                Start Wash
-                {!allLoaded && (
-                  <span style={{ fontSize: 13, fontWeight: 800, color: "#dd3d31" }}>
-                    · {leftover} left
-                  </span>
-                )}
-              </button>
-            )}
-          </div>
         </div>
       )}
 

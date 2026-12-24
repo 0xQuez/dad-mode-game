@@ -36,7 +36,7 @@ export default function App() {
     game.phase === "score";
 
   const hudArriveVisible = false;
-  const showPinnedTray = game.phase === "front" || game.phase === "overhead";
+  const showPinnedTray = game.phase === "overhead";
 
   return (
     <main style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden", touchAction: "none" }}>
@@ -60,7 +60,9 @@ export default function App() {
           onPickupItem={game.pickupPlacedItem}
           onBeginDragPlaced={game.beginDragPlacedItem}
           onFinishDragAtCell={game.finishDragAtCell}
+          onFinishDragToTray={game.finishDragToTray}
           onFinishDragOffRack={game.finishDragOffRack}
+          onDragOverTrayChange={game.setDragOverTray}
           onProjectedRacks={setProjectedRacks}
           transitionSample={game.phase === "transition" ? transitionSample : null}
         />
@@ -163,14 +165,15 @@ export default function App() {
             items={game.level.items}
             unplacedItems={game.unplacedItems}
             placements={game.placements}
+            activeRack={game.activeRack}
             selectedItemId={game.selectedItemId}
-            expanded={game.inventoryExpanded}
-            canDrag={game.phase === "overhead"}
-            onToggleExpanded={game.setInventoryExpanded}
+            draggingItemId={game.draggingItemId}
+            dragSource={game.dragOrigin?.source ?? null}
+            dragOverTray={game.dragOverTray}
+            hoverCell={game.hoverCell}
             onSelectItem={game.selectItem}
-            onPickupItem={game.pickupPlacedItem}
-            isFrontView={game.phase === "front"}
             onStartDrag={game.beginDragInventoryItem}
+            onSwapRack={game.swapRack}
             onRequestStartWash={game.requestStartWash}
           />
         </div>

@@ -1,104 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { DRAG_THRESHOLD_PX, exceededDragThreshold } from "../state/useGridGame.ts";
-import type { ArchetypeId, DishItem, GridPlacement } from "../engine/grid/types.ts";
+import type { DishItem, GridPlacement, RackId } from "../engine/grid/types.ts";
 import { DishIcon } from "./DishIcon.tsx";
-
-interface DishGroupMeta {
-  readonly order: number;
-  readonly displayName: string;
-  readonly tag?: { readonly text: string; readonly bg: string; readonly color: string };
-  readonly hint: string;
-}
-
-const V6_DISH_META: Partial<Record<ArchetypeId, DishGroupMeta>> = {
-  smallPlate: {
-    order: 0,
-    displayName: "Small plate",
-    tag: { text: "★ Matching set", bg: "#f5b32e", color: "#4d2f04" },
-    hint: "4 units · top rack · upright in slots",
-  },
-  saucepan: {
-    order: 1,
-    displayName: "Saucepan",
-    tag: { text: "↓ Bottom only", bg: "#f5b32e", color: "#4d2f04" },
-    hint: "24 units · upside down · bowl can nest inside",
-  },
-  bowl: {
-    order: 2,
-    displayName: "Bowl",
-    tag: { text: "Nest", bg: "#d9c4ff", color: "#43227a" },
-    hint: "5 units · nests in the saucepan",
-  },
-  utensil: {
-    order: 3,
-    displayName: "Spatula",
-    hint: "3 units · fits a narrow gap · Tight Fit +40",
-  },
-};
-
-interface DishGroup {
-  key: string;
-  label: string;
-  archetype: DishItem["archetype"];
-  variantId?: string;
-  tag?: { readonly text: string; readonly bg: string; readonly color: string };
-  hint: string;
-  order: number;
-  dirtyItems: DishItem[];
-}
-
-function groupDirtyDishes(unplacedItems: readonly DishItem[]): DishGroup[] {
-  const map = new Map<string, DishGroup>();
-  for (const item of unplacedItems) {
-    const key = `${item.archetype}::${item.variantId ?? ""}`;
-    const existing = map.get(key);
-    if (existing) {
-      existing.dirtyItems.push(item);
-    } else {
-      const meta = V6_DISH_META[item.archetype];
-      map.set(key, {
-        key,
-        label: meta?.displayName ?? item.label.replace(/\s+#?\d+$/, ""),
-        archetype: item.archetype,
-        variantId: item.variantId,
-        tag: meta?.tag,
-        hint: meta?.hint ?? "Tap a glowing slot to place",
-        order: meta?.order ?? 99,
-        dirtyItems: [item],
-      });
-    }
-  }
-  return Array.from(map.values()).sort((a, b) => a.order - b.order);
-}
-
-/** Crisp 28px dirty-plate SVG icon (plate + grime marks + soap bubbles) for the 54px floating button. */
-function DirtyPlateFabIcon({ allLoaded }: { allLoaded: boolean }) {
-  return (
-    <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      {/* Outer ceramic plate */}
-      <circle cx="14" cy="14.5" r="11" fill="#FFFDF5" stroke="#4D2F04" strokeWidth="2.2" />
-      {/* Inner rim */}
-      <circle cx="14" cy="14.5" r="7.2" fill="#F3E3C3" stroke="#C98A1E" strokeWidth="1.3" />
-      {allLoaded ? (
-        /* Sparkle shine when all loaded */
-        <path
-          d="M14 9.5L15.1 12.9L18.5 14L15.1 15.1L14 18.5L12.9 15.1L9.5 14L12.9 12.9L14 9.5Z"
-          fill="#47933B"
-        />
-      ) : (
-        <>
-          {/* Subtle grime smudge marks */}
-          <ellipse cx="11.5" cy="13.2" rx="2.1" ry="1.2" transform="rotate(-18 11.5 13.2)" fill="#C98A1E" opacity="0.72" />
-          <circle cx="16.2" cy="16.5" r="1.45" fill="#B83C2B" opacity="0.58" />
-          <circle cx="13.8" cy="17.2" r="0.85" fill="#C98A1E" opacity="0.65" />
-          {/* Two little soap/water bubbles */}
-          <circle cx="19.8" cy="8.2" r="2.1" fill="#8FD1EA" stroke="#2B3A42" strokeWidth="1.2" />
-          <circle cx="22.8" cy="11.4" r="1.25" fill="#DDF5FF" stroke="#2B3A42" strokeWidth="1.0" />
-        </>
-      )}
-    </svg>
-  );
-}
+import { groupDirtyDishes } from "./trayModel.ts";
+import type { DishGroup } from "./trayModel.ts";
 
 function DishTypeRow({
   group,
@@ -117,7 +22,6 @@ function DishTypeRow({
 }) {
   const content = (
     <>
-      {/* 3D dish icon tile */}
       <div
         style={{
           width: 60,
@@ -134,7 +38,6 @@ function DishTypeRow({
         <DishIcon archetype={group.archetype} variantId={group.variantId} size={46} />
       </div>
 
-      {/* Type name, optional tag pill, hint line */}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div
           style={{
@@ -177,7 +80,6 @@ function DishTypeRow({
         </div>
       </div>
 
-      {/* Teal ×N count pill */}
       <span
         style={{
           minWidth: 52,
@@ -195,7 +97,7 @@ function DishTypeRow({
           flexShrink: 0,
         }}
       >
-        ×{group.dirtyItems.length}
+        ×{group.count}
       </span>
     </>
   );
@@ -414,90 +316,80 @@ interface PinnedDishTrayProps {
   items: readonly DishItem[];
   unplacedItems: readonly DishItem[];
   placements: readonly GridPlacement[];
+  activeRack: RackId;
   selectedItemId: string | null;
-  expanded: boolean;
-  canDrag: boolean;
-  isFrontView?: boolean;
-  onToggleExpanded: (expanded: boolean) => void;
-  onSelectItem: (itemId: string) => void;
-  onPickupItem: (itemId: string) => void;
-  onStartDrag: (itemId: string) => void;
+  draggingItemId: string | null;
+  dragSource: "rack" | "inventory" | null;
+  dragOverTray: boolean;
+  hoverCell: { x: number; z: number } | null;
+  onSelectItem: (id: string | null) => void;
+  onStartDrag: (id: string) => void;
+  onSwapRack: () => void;
   onRequestStartWash: () => void;
 }
 
+/**
+ * Permanently visible overhead bottom dock ("crummy kitchen sink"):
+ * - Slim control row directly above the tray: Top/Bottom rack swap + Start Wash
+ * - Permanently open grouped dish tray showing all remaining dirty dishes with ×N counts
+ * - Nothing auto-selected: press-and-drag straight onto the rack (primary) or tap-to-select (fallback)
+ * - Dragging a placed dish back onto the tray returns it to the sink
+ */
 export function PinnedDishTray({
   items,
   unplacedItems,
   placements,
+  activeRack,
   selectedItemId,
-  expanded,
-  canDrag,
-  onToggleExpanded,
+  draggingItemId,
+  dragSource,
+  dragOverTray,
+  hoverCell,
   onSelectItem,
-  onPickupItem,
   onStartDrag,
+  onSwapRack,
   onRequestStartWash,
 }: PinnedDishTrayProps) {
-  const dirtyGroups = groupDirtyDishes(unplacedItems);
-  const selectedItem = selectedItemId
-    ? unplacedItems.find((i) => i.id === selectedItemId) ?? null
-    : null;
-  const remainingOfSelectedType = selectedItem
-    ? unplacedItems.filter(
-        (i) =>
-          i.archetype === selectedItem.archetype &&
-          (i.variantId ?? null) === (selectedItem.variantId ?? null),
-      ).length
-    : 0;
-  const selectedDisplayName = selectedItem
-    ? V6_DISH_META[selectedItem.archetype]?.displayName ??
-      selectedItem.label.replace(/\s+#?\d+$/, "")
-    : "";
-
+  const groups = groupDirtyDishes(unplacedItems, activeRack);
   const allLoaded = unplacedItems.length === 0;
-  const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
-  const [closing, setClosing] = useState(false);
-  const touchStartYRef = useRef<number | null>(null);
-  const pendingTrayDragRef = useRef<{
+  const placedCount = placements.length;
+  const leftover = unplacedItems.length;
+  const isRackReturning = dragOverTray && dragSource === "rack";
+
+  const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
+  const pendingDragRef = useRef<{
     itemId: string;
     startX: number;
     startY: number;
     triggered: boolean;
   } | null>(null);
-  const suppressTrayClickRef = useRef(false);
+  const suppressClickRef = useRef(false);
 
-  const beginPendingTrayDrag = (itemId: string, e: React.PointerEvent) => {
-    if (!canDrag) return;
-    pendingTrayDragRef.current = {
-      itemId,
-      startX: e.clientX,
-      startY: e.clientY,
-      triggered: false,
-    };
-  };
+  const draggingItem = draggingItemId
+    ? items.find((i) => i.id === draggingItemId) ?? null
+    : null;
 
   useEffect(() => {
-    if (!canDrag) {
-      pendingTrayDragRef.current = null;
-      return;
-    }
     const onMove = (e: PointerEvent) => {
-      const pending = pendingTrayDragRef.current;
+      if (draggingItemId) {
+        setDragPointer({ x: e.clientX, y: e.clientY });
+      }
+      const pending = pendingDragRef.current;
       if (!pending || pending.triggered) return;
       if (exceededDragThreshold(pending.startX, pending.startY, e.clientX, e.clientY, DRAG_THRESHOLD_PX)) {
         pending.triggered = true;
-        suppressTrayClickRef.current = true;
-        setClosing(false);
-        setHighlightedKey(null);
+        suppressClickRef.current = true;
+        setDragPointer({ x: e.clientX, y: e.clientY });
         onStartDrag(pending.itemId);
       }
     };
     const onUp = () => {
-      const pending = pendingTrayDragRef.current;
-      pendingTrayDragRef.current = null;
+      const pending = pendingDragRef.current;
+      pendingDragRef.current = null;
+      setDragPointer(null);
       if (pending?.triggered) {
         window.setTimeout(() => {
-          suppressTrayClickRef.current = false;
+          suppressClickRef.current = false;
         }, 80);
       }
     };
@@ -509,33 +401,62 @@ export function PinnedDishTray({
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
-  }, [canDrag, onStartDrag]);
+  }, [draggingItemId, onStartDrag]);
 
-  const closeSheetSmoothly = () => {
-    if (closing) return;
-    setClosing(true);
-    window.setTimeout(() => {
-      setClosing(false);
-      setHighlightedKey(null);
-      onToggleExpanded(false);
-    }, 220);
-  };
-
-  const handlePickGroup = (group: DishGroup) => {
-    if (suppressTrayClickRef.current) return;
+  const handleCardPointerDown = (group: DishGroup, e: React.PointerEvent<HTMLButtonElement>) => {
     const nextItem = group.dirtyItems[0];
     if (!nextItem) return;
-    setHighlightedKey(group.key);
-    onSelectItem(nextItem.id);
-    // Highlight row with mustard outline for 120 ms, then slide down over 220 ms (§17.3)
-    window.setTimeout(() => {
-      closeSheetSmoothly();
-    }, 120);
+    pendingDragRef.current = {
+      itemId: nextItem.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      triggered: false,
+    };
+  };
+
+  const handleCardClick = (group: DishGroup) => {
+    if (suppressClickRef.current) return;
+    const isGroupSelected = Boolean(
+      selectedItemId && group.dirtyItems.some((it) => it.id === selectedItemId),
+    );
+    if (isGroupSelected) {
+      onSelectItem(null);
+    } else if (group.dirtyItems[0]) {
+      onSelectItem(group.dirtyItems[0].id);
+    }
   };
 
   return (
     <>
-      {/* Bottom bar: compact selected-dish / Start Wash on left + discreet 54px circular Dirty dishes FAB on bottom-right */}
+      {/* Floating drag follower while dragging out of the sink tray (before entering the 3D rack) */}
+      {draggingItem && !hoverCell && dragPointer && (
+        <div
+          data-drag-follower="true"
+          style={{
+            position: "fixed",
+            left: dragPointer.x,
+            top: dragPointer.y - 38,
+            transform: "translate(-50%, -50%)",
+            zIndex: 45,
+            pointerEvents: "none",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "6px 12px 6px 8px",
+            borderRadius: 999,
+            background: "#FFFDF5",
+            border: "2.5px solid #F2B33D",
+            boxShadow: "0 6px 18px rgba(10, 40, 38, 0.28)",
+          }}
+        >
+          <DishIcon archetype={draggingItem.archetype} variantId={draggingItem.variantId} size={30} />
+          <span style={{ fontSize: 12.5, fontWeight: 800, color: "#4D2F04", whiteSpace: "nowrap" }}>
+            {isRackReturning ? "Return to sink" : draggingItem.label.replace(/\s+#?\d+$/, "")}
+          </span>
+        </div>
+      )}
+
+      {/* Permanent bottom dock: Slim Action Row + Sink Inventory Tray */}
       <div
         style={{
           position: "fixed",
@@ -543,374 +464,314 @@ export function PinnedDishTray({
           right: 0,
           bottom: 0,
           zIndex: 22,
-          padding: "8px 14px max(14px, env(safe-area-inset-bottom))",
           display: "flex",
-          justifyContent: "center",
+          flexDirection: "column",
+          alignItems: "center",
           pointerEvents: "none",
         }}
       >
+        {/* Slim Action Row between rack and sink tray: Top/Bottom Swap + Start Wash */}
         <div
+          data-overhead-controls="true"
           style={{
             width: "100%",
-            maxWidth: 420,
+            maxWidth: 460,
+            padding: "0 12px 8px",
             display: "flex",
             alignItems: "center",
-            justifyContent: allLoaded || selectedItem ? "space-between" : "flex-end",
-            gap: 10,
+            justifyContent: "center",
+            gap: 8,
             pointerEvents: "none",
           }}
         >
-          {/* Left slot: Start Wash when all loaded, or compact STILL SELECTED chip when a dish is active */}
-          {allLoaded ? (
+          <button
+            type="button"
+            className="btn-3d btn-gold"
+            onClick={onSwapRack}
+            style={{
+              pointerEvents: "auto",
+              padding: "8px 16px",
+              fontSize: 15,
+              minWidth: placedCount > 0 ? 114 : 148,
+              borderRadius: 999,
+            }}
+          >
+            {activeRack === "top" ? "↓ Bottom" : "↑ Top"}
+          </button>
+
+          {placedCount > 0 && (
             <button
               type="button"
-              data-start-wash-all-loaded="true"
+              data-start-wash-all-loaded={allLoaded ? "true" : undefined}
               className="btn-3d btn-green"
               onClick={onRequestStartWash}
               style={{
-                flex: 1,
-                height: 54,
-                borderRadius: 24,
-                fontSize: 18,
-                fontWeight: 800,
                 pointerEvents: "auto",
-              }}
-            >
-              Start Wash
-            </button>
-          ) : selectedItem ? (
-            <button
-              type="button"
-              data-selected-dish-pill="true"
-              data-selected-item-id={selectedItem.id}
-              onPointerDown={(e) => beginPendingTrayDrag(selectedItem.id, e)}
-              onClick={() => {
-                if (suppressTrayClickRef.current) return;
-                onToggleExpanded(true);
-              }}
-              style={{
-                position: "relative",
-                flex: 1,
-                minWidth: 0,
-                maxWidth: 290,
-                height: 54,
-                borderRadius: 22,
-                padding: "3px 12px 0",
-                background: "#fffaf0",
-                border: "2.5px solid #F2B33D",
-                boxShadow: "0 4px 0 #C98A1E, 0 8px 18px rgba(15, 58, 56, 0.2)",
-                display: "flex",
+                flex: allLoaded ? 1 : undefined,
+                padding: allLoaded ? "9px 20px" : "8px 15px",
+                fontSize: allLoaded ? 16.5 : 15,
+                borderRadius: 999,
+                display: "inline-flex",
                 alignItems: "center",
-                gap: 8,
-                textAlign: "left",
-                cursor: canDrag ? "grab" : "pointer",
-                touchAction: canDrag ? "none" : "manipulation",
-                pointerEvents: "auto",
+                justifyContent: "center",
+                gap: 6,
+                whiteSpace: "nowrap",
               }}
             >
-              <span
-                style={{
-                  position: "absolute",
-                  top: -9,
-                  left: 16,
-                  padding: "1px 8px",
-                  borderRadius: 999,
-                  background: "#F2B33D",
-                  color: "#4d2f04",
-                  fontSize: 9,
-                  fontWeight: 800,
-                  letterSpacing: "0.04em",
-                  whiteSpace: "nowrap",
-                  boxShadow: "0 2px 4px rgba(0,0,0,0.14)",
-                }}
-              >
-                STILL SELECTED
-              </span>
-              <DishIcon
-                archetype={selectedItem.archetype}
-                variantId={selectedItem.variantId}
-                size={30}
-              />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div
+              <span>▶</span>
+              <span>Start Wash</span>
+              {!allLoaded && (
+                <span
                   style={{
-                    fontSize: 13,
+                    marginLeft: 2,
+                    padding: "1px 7px",
+                    borderRadius: 999,
+                    background: "rgba(18, 56, 22, 0.25)",
+                    fontSize: 11.5,
                     fontWeight: 800,
-                    color: "#153a38",
-                    lineHeight: 1.12,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
                   }}
                 >
-                  {selectedDisplayName} ×{remainingOfSelectedType} left
-                </div>
-                <div style={{ fontSize: 10.5, fontWeight: 700, color: "#7a5310" }}>
-                  {canDrag ? "drag or tap a slot" : "tap a slot to place"}
-                </div>
-              </div>
+                  {leftover} left
+                </span>
+              )}
             </button>
-          ) : null}
-
-          {/* Discreet 54px circular floating Dirty dishes button in bottom-right corner */}
-          <button
-            type="button"
-            data-dirty-dishes-btn="true"
-            aria-label={
-              allLoaded
-                ? "All dishes loaded — open dish list"
-                : `Dirty dishes (${unplacedItems.length} left)`
-            }
-            className="btn-3d"
-            onClick={() => onToggleExpanded(true)}
-            style={{
-              position: "relative",
-              width: 54,
-              height: 54,
-              minWidth: 54,
-              borderRadius: "50%",
-              padding: 0,
-              background: allLoaded
-                ? "linear-gradient(180deg, #7FD06C 0%, #6BBF59 100%)"
-                : "linear-gradient(180deg, #FFD466 0%, #F2B33D 100%)",
-              boxShadow: allLoaded
-                ? "0 4px 0 #47933B, 0 8px 18px rgba(10, 44, 42, 0.26), inset 0 2px 0 rgba(255,255,255,0.45)"
-                : "0 4px 0 #C98A1E, 0 8px 18px rgba(10, 44, 42, 0.26), inset 0 2px 0 rgba(255,255,255,0.5)",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-              pointerEvents: "auto",
-            }}
-          >
-            <DirtyPlateFabIcon allLoaded={allLoaded} />
-            {allLoaded ? (
-              <span
-                data-all-loaded-badge="true"
-                style={{
-                  position: "absolute",
-                  top: -5,
-                  right: -5,
-                  width: 22,
-                  height: 22,
-                  borderRadius: "50%",
-                  background: "#47933B",
-                  border: "2px solid #ffffff",
-                  boxShadow: "0 2px 6px rgba(0,0,0,0.24)",
-                  color: "#ffffff",
-                  fontSize: 12,
-                  fontWeight: 800,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  lineHeight: 1,
-                }}
-              >
-                ✓
-              </span>
-            ) : (
-              <span
-                data-dirty-count={unplacedItems.length}
-                style={{
-                  position: "absolute",
-                  top: -5,
-                  right: -5,
-                  minWidth: 22,
-                  height: 22,
-                  padding: "0 5px",
-                  borderRadius: 999,
-                  background: "#EA5B45",
-                  border: "2px solid #ffffff",
-                  boxShadow: "0 2px 6px rgba(0,0,0,0.24)",
-                  color: "#ffffff",
-                  fontSize: 12,
-                  fontWeight: 800,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  lineHeight: 1,
-                }}
-              >
-                {unplacedItems.length}
-              </span>
-            )}
-          </button>
+          )}
         </div>
-      </div>
-      {/* §17.3 Opened "Dirty dishes" teal bottom sheet (v6-03-dirty-dishes-open.png) */}
-      {expanded && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Dirty dishes"
-          data-dirty-dishes-pane="true"
-          onClick={closeSheetSmoothly}
+
+        {/* Permanently visible Sink Inventory Tray */}
+        <section
+          data-sink-tray="true"
+          data-drag-over-tray={isRackReturning ? "true" : "false"}
+          aria-label="Dirty dishes tray"
           style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 35,
-            background: "rgba(10, 40, 40, 0.45)",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "flex-end",
-            alignItems: "center",
+            width: "100%",
+            maxWidth: 460,
+            pointerEvents: "auto",
+            background: isRackReturning
+              ? "linear-gradient(180deg, #FFF7DC 0%, #FDEBB8 100%)"
+              : "linear-gradient(180deg, #FFFDF7 0%, #F3ECE0 100%)",
+            borderTop: isRackReturning ? "3px solid #F2B33D" : "2px solid #DFD5C2",
+            borderLeft: "1px solid rgba(255, 255, 255, 0.7)",
+            borderRight: "1px solid rgba(255, 255, 255, 0.7)",
+            borderRadius: "20px 20px 0 0",
+            boxShadow: isRackReturning
+              ? "0 -8px 24px rgba(242, 179, 61, 0.34)"
+              : "0 -6px 20px rgba(8, 44, 42, 0.18)",
+            padding: "8px 10px max(10px, env(safe-area-inset-bottom))",
+            transition: "background 120ms ease, border-color 120ms ease, box-shadow 120ms ease",
           }}
         >
+          {/* Compact tray header */}
           <div
-            onClick={(e) => e.stopPropagation()}
-            onTouchStart={(e) => {
-              touchStartYRef.current = e.touches[0]?.clientY ?? null;
-            }}
-            onTouchEnd={(e) => {
-              const startY = touchStartYRef.current;
-              const endY = e.changedTouches[0]?.clientY ?? null;
-              touchStartYRef.current = null;
-              if (startY !== null && endY !== null && endY - startY > 60) {
-                closeSheetSmoothly();
-              }
-            }}
             style={{
-              width: "100%",
-              maxWidth: 440,
-              maxHeight: "84vh",
-              background: "linear-gradient(180deg, #1f9b92 0%, #157770 100%)",
-              borderTopLeftRadius: 30,
-              borderTopRightRadius: 30,
-              padding: "10px 16px max(20px, env(safe-area-inset-bottom))",
-              boxShadow: "0 -12px 38px rgba(8, 36, 35, 0.36)",
               display: "flex",
-              flexDirection: "column",
-              gap: 11,
-              overflowY: "auto",
-              animation: closing ? "v6SheetOut 220ms ease-in forwards" : "v6SheetIn 220ms ease-out",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "0 4px 6px",
+              gap: 8,
             }}
           >
-            {/* Drag handle */}
-            <div
+            <span
               style={{
-                width: 44,
-                height: 5,
-                borderRadius: 999,
-                background: "rgba(255, 255, 255, 0.38)",
-                margin: "0 auto 2px",
+                fontSize: 12,
+                fontWeight: 800,
+                color: isRackReturning ? "#7A4B00" : allLoaded ? "#2F7D27" : "#1B4643",
+                letterSpacing: "0.01em",
               }}
-            />
-
-            {/* Sheet header: "Dirty dishes · N left" + subtitle + × close button */}
-            <div style={{ position: "relative", textAlign: "center", paddingRight: 36, paddingLeft: 36 }}>
-              <h2
+            >
+              {isRackReturning
+                ? "↩ Drop here to return to sink"
+                : allLoaded
+                  ? "✓ All loaded!"
+                  : `Dirty dishes · ${leftover} left`}
+            </span>
+            {!allLoaded && !isRackReturning && (
+              <span
                 style={{
-                  fontSize: 23,
-                  fontWeight: 800,
-                  color: "#ffffff",
-                  lineHeight: 1.1,
-                }}
-              >
-                Dirty dishes ·{" "}
-                <span style={{ color: "#ffd466" }}>{unplacedItems.length} left</span>
-              </h2>
-              <p
-                style={{
-                  marginTop: 3,
-                  fontSize: 13,
+                  fontSize: 11,
                   fontWeight: 700,
-                  color: "rgba(232, 255, 252, 0.9)",
+                  color: "#5C7572",
                 }}
               >
-                Hold & drag onto the rack · or tap to select
-              </p>
-              <button
-                type="button"
-                className="btn-3d btn-white"
-                onClick={closeSheetSmoothly}
-                aria-label="Close dirty dishes"
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  right: 0,
-                  width: 38,
-                  height: 38,
-                  borderRadius: "50%",
-                  fontSize: 18,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                ×
-              </button>
-            </div>
-
-            {/* Remaining dirty dish cream rows */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 11, marginTop: 4 }}>
-              {dirtyGroups.map((g) => (
-                <DishTypeRow
-                  key={g.key}
-                  group={g}
-                  interactive={true}
-                  draggable={canDrag}
-                  highlighted={highlightedKey === g.key}
-                  onPointerDown={(e) => {
-                    const nextItem = g.dirtyItems[0];
-                    if (nextItem) beginPendingTrayDrag(nextItem.id, e);
-                  }}
-                  onPick={() => handlePickGroup(g)}
-                />
-              ))}
-            </div>
-
-            {/* Optional quick pickup of loaded dishes if player wants to reposition */}
-            {placements.length > 0 && (
-              <div
-                style={{
-                  marginTop: 4,
-                  paddingTop: 10,
-                  borderTop: "1px solid rgba(255, 255, 255, 0.2)",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 800,
-                    color: "rgba(232, 255, 252, 0.85)",
-                    marginBottom: 6,
-                  }}
-                >
-                  Loaded ({placements.length}/{items.length}) · tap to pick back up
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {placements.map((p) => {
-                    const it = items.find((x) => x.id === p.itemId);
-                    if (!it) return null;
-                    return (
-                      <button
-                        key={p.itemId}
-                        type="button"
-                        onClick={() => {
-                          onPickupItem(p.itemId);
-                          closeSheetSmoothly();
-                        }}
-                        style={{
-                          padding: "5px 10px",
-                          borderRadius: 999,
-                          background: "rgba(255, 250, 240, 0.92)",
-                          border: "1.5px solid rgba(255,255,255,0.6)",
-                          fontSize: 12,
-                          fontWeight: 700,
-                          color: "#153a38",
-                          cursor: "pointer",
-                        }}
-                      >
-                        {it.label} ({p.rack}) ↩
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                Drag onto rack or tap
+              </span>
             )}
           </div>
-        </div>
-      )}
+
+          {/* All-loaded empty state OR grouped dish cards */}
+          {allLoaded ? (
+            <div
+              data-tray-all-loaded="true"
+              style={{
+                minHeight: 92,
+                borderRadius: 16,
+                background: "linear-gradient(180deg, #E8F8E2 0%, #D9F2CF 100%)",
+                border: "2px solid #78C868",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 3,
+                padding: "10px 14px",
+                textAlign: "center",
+              }}
+            >
+              <div style={{ fontSize: 16, fontWeight: 800, color: "#25631E" }}>
+                ✓ All loaded!
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#3A7A32" }}>
+                Every dish is in the rack — tap Start Wash above
+              </div>
+            </div>
+          ) : (
+            <div
+              data-tray-grid="true"
+              style={
+                groups.length <= 4
+                  ? {
+                      display: "flex",
+                      justifyContent: "center",
+                      gap: 7,
+                    }
+                  : {
+                      display: "flex",
+                      gap: 7,
+                      overflowX: "auto",
+                      paddingBottom: 2,
+                    }
+              }
+            >
+              {groups.map((group) => {
+                const isSelected = Boolean(
+                  selectedItemId &&
+                    !draggingItemId &&
+                    group.dirtyItems.some((it) => it.id === selectedItemId),
+                );
+                const isBeingDragged = Boolean(
+                  draggingItemId &&
+                    group.dirtyItems.some((it) => it.id === draggingItemId),
+                );
+
+                return (
+                  <button
+                    key={group.key}
+                    type="button"
+                    data-tray-group={group.archetype}
+                    data-tray-count={group.count}
+                    data-selected={isSelected ? "true" : "false"}
+                    data-wrong-rack={group.wrongRack ? "true" : "false"}
+                    onPointerDown={(e) => handleCardPointerDown(group, e)}
+                    onClick={() => handleCardClick(group)}
+                    aria-label={`${group.label}, ${group.count} left${group.rackTag ? `, ${group.rackTag}` : ""}`}
+                    style={{
+                      position: "relative",
+                      minHeight: 96,
+                      minWidth: groups.length > 4 ? 84 : 0,
+                      flex: groups.length > 4 ? "0 0 84px" : "1 1 0px",
+                      maxWidth: groups.length <= 4 ? 104 : undefined,
+                      padding: "8px 4px 7px",
+                      borderRadius: 15,
+                      background: isSelected ? "#FFF6D6" : "#FFFFFF",
+                      border: isSelected
+                        ? "2.5px solid #F2B33D"
+                        : "1.5px solid #E4DCCB",
+                      boxShadow: isSelected
+                        ? "0 0 0 3px rgba(242, 179, 61, 0.28), 0 3px 0 #C98A1E"
+                        : "0 3px 0 #D8CEBA",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 2,
+                      cursor: "grab",
+                      touchAction: "none",
+                      userSelect: "none",
+                      opacity: isBeingDragged ? 0.45 : group.wrongRack ? 0.56 : 1,
+                      transform: isSelected ? "translateY(-2px)" : "none",
+                      transition: "transform 100ms ease, opacity 120ms ease, border-color 100ms ease, background 100ms ease",
+                    }}
+                  >
+                    {/* Top-right ×N count pill */}
+                    <span
+                      data-tray-badge={group.archetype}
+                      style={{
+                        position: "absolute",
+                        top: 4,
+                        right: 4,
+                        minWidth: 24,
+                        height: 18,
+                        padding: "0 5px",
+                        borderRadius: 999,
+                        background: "#1A8B82",
+                        color: "#FFFFFF",
+                        fontSize: 11,
+                        fontWeight: 800,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        lineHeight: 1,
+                        boxShadow: "0 1px 0 #11625C",
+                      }}
+                    >
+                      ×{group.count}
+                    </span>
+
+                    {/* Dish icon */}
+                    <div
+                      style={{
+                        height: 46,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        marginTop: 2,
+                      }}
+                    >
+                      <DishIcon archetype={group.archetype} variantId={group.variantId} size={44} />
+                    </div>
+
+                    {/* Dish label */}
+                    <div
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        color: "#153735",
+                        lineHeight: 1.1,
+                        textAlign: "center",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        maxWidth: "100%",
+                      }}
+                    >
+                      {group.label}
+                    </div>
+
+                    {/* Optional compact rack-restriction tag */}
+                    {group.rackTag ? (
+                      <span
+                        style={{
+                          padding: "1px 5px",
+                          borderRadius: 999,
+                          background: group.wrongRack ? "#F5B32E" : "#E5F3F1",
+                          color: group.wrongRack ? "#4D2F04" : "#1B5E58",
+                          fontSize: 9.5,
+                          fontWeight: 800,
+                          lineHeight: 1.25,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {group.rackTag}
+                      </span>
+                    ) : (
+                      <span style={{ height: 13 }} aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
     </>
   );
 }

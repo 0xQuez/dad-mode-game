@@ -55,7 +55,9 @@ export interface GridDishwasherSceneProps {
   onPickupItem: (itemId: string) => void;
   onBeginDragPlaced: (itemId: string) => void;
   onFinishDragAtCell: (x: number, z: number) => void;
+  onFinishDragToTray: () => void;
   onFinishDragOffRack: () => void;
+  onDragOverTrayChange?: (over: boolean) => void;
   transitionSample?: TransitionSample | null;
   onProjectedRacks?: (racks: ProjectedRacks | null) => void;
 }
@@ -391,7 +393,9 @@ function SceneContent(props: GridDishwasherSceneProps) {
     onPickupItem,
     onBeginDragPlaced,
     onFinishDragAtCell,
+    onFinishDragToTray,
     onFinishDragOffRack,
+    onDragOverTrayChange,
     onProjectedRacks,
     transitionSample,
   } = props;
@@ -630,12 +634,30 @@ function SceneContent(props: GridDishwasherSceneProps) {
       return worldToAnchorCell(localX, localZ, fp);
     };
 
+    const isPointInTray = (clientX: number, clientY: number): boolean => {
+      const trayEl = document.querySelector('[data-sink-tray="true"]');
+      if (!trayEl) return false;
+      const r = trayEl.getBoundingClientRect();
+      return clientX >= r.left && clientX <= r.right && clientY >= r.top - 8 && clientY <= r.bottom;
+    };
+
     const handleMove = (e: PointerEvent) => {
+      if (isPointInTray(e.clientX, e.clientY)) {
+        onDragOverTrayChange?.(true);
+        onHoverCell(null);
+        return;
+      }
+      onDragOverTrayChange?.(false);
       const cell = projectClient(e.clientX, e.clientY);
       onHoverCell(cell);
     };
 
     const handleUp = (e: PointerEvent) => {
+      onDragOverTrayChange?.(false);
+      if (isPointInTray(e.clientX, e.clientY)) {
+        onFinishDragToTray();
+        return;
+      }
       const cell = projectClient(e.clientX, e.clientY);
       if (cell) {
         onFinishDragAtCell(cell.x, cell.z);
@@ -662,7 +684,9 @@ function SceneContent(props: GridDishwasherSceneProps) {
     gl.domElement,
     onHoverCell,
     onFinishDragAtCell,
+    onFinishDragToTray,
     onFinishDragOffRack,
+    onDragOverTrayChange,
   ]);
 
   // Compute highlighted cells for the active rack

@@ -184,17 +184,12 @@ export function initOrientations(level: LevelGridConfig): Record<string, string>
  * Otherwise select nothing (null) so the player picks what's next themselves.
  */
 export function nextSelectedAfterPlacement(
-  placedItem: DishItem,
-  remainingItems: readonly DishItem[],
+  _placedItem: DishItem,
+  _remainingItems: readonly DishItem[],
 ): string | null {
-  const sameVariant = remainingItems.find(
-    (it) =>
-      it.archetype === placedItem.archetype &&
-      (it.variantId ?? null) === (placedItem.variantId ?? null),
-  );
-  if (sameVariant) return sameVariant.id;
-  const sameArch = remainingItems.find((it) => it.archetype === placedItem.archetype);
-  return sameArch ? sameArch.id : null;
+  // Playtest rule: NEVER auto-select a dish after placement.
+  // The sink inventory tray is always visible below so the player picks or drags the next dish themselves.
+  return null;
 }
 
 export const DRAG_THRESHOLD_PX = 7;
@@ -277,6 +272,7 @@ export interface GridGameState {
   hoverCell: { x: number; z: number } | null;
   draggingItemId: string | null;
   dragOrigin: DragOrigin | null;
+  dragOverTray: boolean;
   liveDragReason: { code: DropErrorCode; reason: string } | null;
   lastScore: GridScoreBreakdown | null;
   // Derived helpers
@@ -309,6 +305,8 @@ export interface GridGameState {
   beginDragPlacedItem: (itemId: string) => void;
   beginDragInventoryItem: (itemId: string) => void;
   finishDragAtCell: (x: number, z: number) => boolean;
+  setDragOverTray: (over: boolean) => void;
+  finishDragToTray: () => void;
   finishDragOffRack: () => void;
   tryPlaceAtCell: (x: number, z: number, overrideItemId?: string) => boolean;
   pickupPlacedItem: (itemId: string) => void;
@@ -341,6 +339,7 @@ export function useGridGame(): GridGameState {
   const [hoverCell, setHoverCell] = useState<{ x: number; z: number } | null>(null);
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
   const [dragOrigin, setDragOrigin] = useState<DragOrigin | null>(null);
+  const [dragOverTray, setDragOverTray] = useState<boolean>(false);
   const dragOriginRef = useRef<DragOrigin | null>(null);
   const updateDragOrigin = useCallback((origin: DragOrigin | null) => {
     dragOriginRef.current = origin;
@@ -752,14 +751,8 @@ export function useGridGame(): GridGameState {
         else sfx.playPlace(item.archetype === "saucepan");
         vibrate(15);
 
-        if (origin?.source === "rack") {
-          setSelectedItemId(null);
-        } else {
-          const remaining = level.items.filter(
-            (it) => it.id !== item.id && !placedIds.has(it.id),
-          );
-          setSelectedItemId(nextSelectedAfterPlacement(item, remaining));
-        }
+        setSelectedItemId(null);
+        setDragOverTray(false);
         return true;
       }
 
@@ -787,8 +780,9 @@ export function useGridGame(): GridGameState {
 
       if (origin?.source === "rack" && origin.previousPlacements) {
         setPlacements(origin.previousPlacements);
-        setSelectedItemId(null);
       }
+      setSelectedItemId(null);
+      setDragOverTray(false);
       setHoverCell(null);
       setDraggingItemId(null);
       updateDragOrigin(null);
@@ -810,19 +804,33 @@ export function useGridGame(): GridGameState {
     ],
   );
 
-  const finishDragOffRack = useCallback(() => {
+  const finishDragToTray = useCallback(() => {
     const origin = dragOriginRef.current;
     if (origin?.source === "rack" && origin.previousPlacements) {
-      // Released off the rack -> return placed dish back to dirty list!
+      // Dragged a placed dish back onto the sink tray -> return it to dirty dishes!
       setUndoStack((prev) => [...prev, origin.previousPlacements!]);
-      setSelectedItemId(null);
       sfx.playClick();
       vibrate(10);
     }
+    setSelectedItemId(null);
+    setDragOverTray(false);
     setHoverCell(null);
     setDraggingItemId(null);
     updateDragOrigin(null);
   }, [updateDragOrigin, vibrate]);
+
+  const finishDragOffRack = useCallback(() => {
+    const origin = dragOriginRef.current;
+    if (origin?.source === "rack" && origin.previousPlacements) {
+      // Released outside both the rack and the sink tray -> snap back to original slot
+      setPlacements(origin.previousPlacements);
+    }
+    setSelectedItemId(null);
+    setDragOverTray(false);
+    setHoverCell(null);
+    setDraggingItemId(null);
+    updateDragOrigin(null);
+  }, [updateDragOrigin]);
 
   const undo = useCallback(() => {
     if (undoStack.length === 0) return;
@@ -918,6 +926,7 @@ export function useGridGame(): GridGameState {
     hoverCell,
     draggingItemId,
     dragOrigin,
+    dragOverTray,
     liveDragReason,
     lastScore,
     itemMap,
@@ -945,9 +954,11 @@ export function useGridGame(): GridGameState {
     updateSettings,
     setHoverCell,
     setDraggingItemId,
+    setDragOverTray,
     beginDragPlacedItem,
     beginDragInventoryItem,
     finishDragAtCell,
+    finishDragToTray,
     finishDragOffRack,
     tryPlaceAtCell,
     pickupPlacedItem,

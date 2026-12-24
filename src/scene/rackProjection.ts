@@ -227,8 +227,8 @@ export function computeOverheadCameraFit(
   const safeW = Math.max(240, viewportW);
   const safeH = Math.max(240, viewportH);
   const sidePadPx = margins?.sidePadPx ?? Math.max(14, Math.round(safeW * 0.045));
-  const topPadPx = margins?.topPadPx ?? (safeH < 640 ? 96 : 118);
-  const bottomPadPx = margins?.bottomPadPx ?? (safeW < 520 ? 182 : 162);
+  const topPadPx = margins?.topPadPx ?? (safeH < 640 ? 92 : 104);
+  const bottomPadPx = margins?.bottomPadPx ?? (safeW < 520 ? 236 : 224);
 
   const halfW = RACK_HALF_W_CM + 0.7;
   const halfD = RACK_HALF_D_CM + 0.7;
@@ -277,7 +277,8 @@ export function computeOverheadCameraFit(
   const usableBottom = safeH - bottomPadPx;
   const usableH = Math.max(120, usableBottom - usableTop);
   const usableW = Math.max(120, safeW - sidePadPx * 2);
-  const bandCenterY = usableTop + usableH / 2;
+  const verticalAlign = safeW < 520 ? 0.42 : 0.5;
+  const bandCenterY = usableTop + usableH * verticalAlign;
 
   // Binary search minimum distance where projected width <= usableW AND projected height <= usableH
   let lo = 55;

@@ -61,10 +61,10 @@ describe("computeOverheadCameraFit", () => {
     const { RACK_HALF_W_CM, RACK_HALF_D_CM } = await import("./gridCoords.ts");
 
     const cases = [
-      { w: 390, h: 844, angle: 80, floorY: 36, sidePad: 18, topPad: 118, bottomPad: 182 },
-      { w: 390, h: 844, angle: 70, floorY: 3.2, sidePad: 18, topPad: 118, bottomPad: 182 },
-      { w: 1280, h: 800, angle: 80, floorY: 36, sidePad: 58, topPad: 118, bottomPad: 162 },
-      { w: 1280, h: 800, angle: 70, floorY: 3.2, sidePad: 58, topPad: 118, bottomPad: 162 },
+      { w: 390, h: 844, angle: 80, floorY: 36, sidePad: 18, topPad: 104, bottomPad: 236 },
+      { w: 390, h: 844, angle: 70, floorY: 3.2, sidePad: 18, topPad: 104, bottomPad: 236 },
+      { w: 1280, h: 800, angle: 80, floorY: 36, sidePad: 58, topPad: 104, bottomPad: 224 },
+      { w: 1280, h: 800, angle: 70, floorY: 3.2, sidePad: 58, topPad: 104, bottomPad: 224 },
     ];
 
     for (const c of cases) {

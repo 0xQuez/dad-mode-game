@@ -63,23 +63,16 @@ describe("useGridGame helpers", () => {
   });
 });
 
-describe("nextSelectedAfterPlacement (Christian playtest rule)", () => {
-  it("keeps the same plate type selected through plates 1 -> 2 -> 3, then selects null", () => {
+describe("nextSelectedAfterPlacement (no auto-select rule)", () => {
+  it("never auto-selects another dish after placing a multi-count plate or single-count dish", () => {
     const plates = GRID_LEVELS[0].items.filter((i) => i.archetype === "smallPlate");
     const nonPlates = GRID_LEVELS[0].items.filter((i) => i.archetype !== "smallPlate");
     expect(plates.length).toBe(3);
 
-    const after1 = nextSelectedAfterPlacement(plates[0], [...nonPlates, plates[1], plates[2]]);
-    expect(after1).toBe(plates[1].id);
+    expect(nextSelectedAfterPlacement(plates[0], [...nonPlates, plates[1], plates[2]])).toBeNull();
+    expect(nextSelectedAfterPlacement(plates[1], [...nonPlates, plates[2]])).toBeNull();
+    expect(nextSelectedAfterPlacement(plates[2], nonPlates)).toBeNull();
 
-    const after2 = nextSelectedAfterPlacement(plates[1], [...nonPlates, plates[2]]);
-    expect(after2).toBe(plates[2].id);
-
-    const after3 = nextSelectedAfterPlacement(plates[2], nonPlates);
-    expect(after3).toBeNull();
-  });
-
-  it("selects null after placing a single-count dish like the saucepan", () => {
     const pan = GRID_LEVELS[0].items.find((i) => i.archetype === "saucepan")!;
     const rest = GRID_LEVELS[0].items.filter((i) => i.id !== pan.id);
     expect(nextSelectedAfterPlacement(pan, rest)).toBeNull();
