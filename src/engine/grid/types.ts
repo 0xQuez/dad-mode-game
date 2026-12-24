@@ -133,7 +133,7 @@ export type DropErrorCode =
   | "OVERLAP";
 
 export type DropValidation =
-  | { readonly ok: true; readonly hostItemId?: string; readonly isCrevice?: boolean }
+  | { readonly ok: true; readonly hostItemId?: string; readonly nestedGuestIds?: readonly string[]; readonly isCrevice?: boolean }
   | { readonly ok: false; readonly code: DropErrorCode; readonly reason: string };
 
 export interface OptimalBreakdownEntry {

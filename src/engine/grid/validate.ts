@@ -191,10 +191,11 @@ export function validatePlacement(
   }
 
   let resolvedHostId: string | undefined;
+  let resolvedNestedGuestIds: string[] | undefined;
   let seatYCm = 0;
 
   if (hasMaterialOverlap) {
-    // Only legal if ALL overlapping items are valid nesting ancestors (typically 1 host)
+    // Case A: new item is a guest dropping into an already-placed host
     let matchedHost: { hostItemId: string; seatYCm: number } | null = null;
     for (const cand of overlappingHosts) {
       const hItem = itemMap.get(cand.itemId)!;
@@ -205,17 +206,66 @@ export function validatePlacement(
         break;
       }
     }
-    if (!matchedHost) {
+
+    if (matchedHost) {
+      // Ensure we don't also collide with any non-host overlapping item
+      for (const other of overlappingHosts) {
+        if (other.itemId === matchedHost.hostItemId) continue;
+        return { ok: false, code: "OVERLAP", reason: "Overlaps another dish" };
+      }
+      resolvedHostId = matchedHost.hostItemId;
+      seatYCm = matchedHost.seatYCm;
+    } else if (fp.cavity && overlappingHosts.length <= fp.cavity.maxGuests) {
+      // Case B (order-independent nesting): new item is a host dropping over compatible placed guest(s)
+      const virtualHost: GridPlacement = {
+        itemId: item.id,
+        rack: rack.id,
+        x,
+        z,
+        orientationId,
+      };
+      const virtualExisting: GridPlacement[] = [
+        ...existing.filter((p) => p.itemId !== item.id && !overlappingHosts.some((o) => o.itemId === p.itemId)),
+        virtualHost,
+      ];
+      const acceptedGuests: string[] = [];
+      let allFit = true;
+
+      for (const cand of overlappingHosts) {
+        // Only unnested placed items can be adopted as guests of the newly dropped host
+        if (cand.hostItemId) {
+          allFit = false;
+          break;
+        }
+        const gItem = itemMap.get(cand.itemId)!;
+        const gFp = getFootprint(gItem.archetype, cand.orientationId);
+        const nest = canNestInHost(
+          gItem,
+          gFp,
+          cand.x,
+          cand.z,
+          virtualHost,
+          item,
+          fp,
+          rack,
+          virtualExisting,
+          itemMap,
+        );
+        if (!nest) {
+          allFit = false;
+          break;
+        }
+        acceptedGuests.push(cand.itemId);
+        virtualExisting.push({ ...cand, hostItemId: item.id });
+      }
+
+      if (!allFit || acceptedGuests.length === 0) {
+        return { ok: false, code: "OVERLAP", reason: "Overlaps another dish" };
+      }
+      resolvedNestedGuestIds = acceptedGuests;
+    } else {
       return { ok: false, code: "OVERLAP", reason: "Overlaps another dish" };
     }
-    // Ensure we don't also collide with any non-host overlapping item
-    for (const other of overlappingHosts) {
-      if (other.itemId === matchedHost.hostItemId) continue;
-      // Another overlapping item that isn't our host is an illegal collision
-      return { ok: false, code: "OVERLAP", reason: "Overlaps another dish" };
-    }
-    resolvedHostId = matchedHost.hostItemId;
-    seatYCm = matchedHost.seatYCm;
   }
 
   // 5. Height & spray-arm clearance (hard drop block — never a score penalty)
@@ -233,6 +283,7 @@ export function validatePlacement(
   return {
     ok: true,
     ...(resolvedHostId ? { hostItemId: resolvedHostId } : {}),
+    ...(resolvedNestedGuestIds ? { nestedGuestIds: resolvedNestedGuestIds } : {}),
     ...(isCrevice ? { isCrevice: true } : {}),
   };
 }
@@ -241,6 +292,7 @@ export interface ValidAnchor {
   readonly x: number;
   readonly z: number;
   readonly hostItemId?: string;
+  readonly nestedGuestIds?: readonly string[];
   readonly isCrevice?: boolean;
 }
 
@@ -261,6 +313,7 @@ export function validAnchorsFor(
           x,
           z,
           ...(res.hostItemId ? { hostItemId: res.hostItemId } : {}),
+          ...(res.nestedGuestIds ? { nestedGuestIds: res.nestedGuestIds } : {}),
           ...(res.isCrevice ? { isCrevice: true } : {}),
         });
       }

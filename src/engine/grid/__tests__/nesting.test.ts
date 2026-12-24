@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildRacksForLevel } from "../rackGrid.ts";
 import { FOOTPRINTS } from "../footprints.ts";
-import { validatePlacement } from "../validate.ts";
+import { validatePlacement, validAnchorsFor } from "../validate.ts";
 import type { DishItem, GridPlacement } from "../types.ts";
 
 const item = (id: string, archetype: DishItem["archetype"]): DishItem => ({
@@ -91,6 +91,48 @@ describe("grid nesting model (hollow & topPerch only, no flat stacking)", () => 
       { itemId: "b1", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown" },
     ];
     const res = validatePlacement(b2, "upsideDown", racks.bottom, 3, 4, existing, map);
+    expect(res).toEqual({ ok: false, code: "OVERLAP", reason: "Overlaps another dish" });
+  });
+
+  it("supports order-independent nesting: dropping a saucepan (host) over an already-placed bowl (guest)", () => {
+    const racks = buildRacksForLevel(["bottom-back-right"]);
+    const pot = item("pot", "saucepan");
+    const bowl = item("bowl", "bowl");
+    const map = new Map([
+      [pot.id, pot],
+      [bowl.id, bowl],
+    ]);
+    // Bowl placed FIRST on the bottom rack
+    const existing: GridPlacement[] = [
+      { itemId: "bowl", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown" },
+    ];
+
+    // Saucepan dropped OVER the placed bowl -> valid nest adopting bowl as guest!
+    const res = validatePlacement(pot, "upsideDown_S", racks.bottom, 3, 4, existing, map);
+    expect(res).toEqual({ ok: true, nestedGuestIds: ["bowl"] });
+
+    // validAnchorsFor advertises the nest anchor so the UI lights up lilac/purple
+    const anchors = validAnchorsFor(pot, "upsideDown_S", racks.bottom, existing, map);
+    const nestAnchor = anchors.find((a) => a.x === 3 && a.z === 4);
+    expect(nestAnchor?.nestedGuestIds).toEqual(["bowl"]);
+  });
+
+  it("rejects dropping a saucepan over a bowl + spatula that cannot both fit in the 3x3 cavity", () => {
+    const racks = buildRacksForLevel(["bottom-back-right"]);
+    const pot = item("pot", "saucepan");
+    const bowl = item("bowl", "bowl");
+    const spat = item("spat", "utensil");
+    const map = new Map([
+      [pot.id, pot],
+      [bowl.id, bowl],
+      [spat.id, spat],
+    ]);
+    const existing: GridPlacement[] = [
+      { itemId: "bowl", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown" },
+      // Spatula overlaps the saucepan rim outside its 3x3 cavity
+      { itemId: "spat", rack: "bottom", x: 5, z: 3, orientationId: "flatCrevice_NS" },
+    ];
+    const res = validatePlacement(pot, "upsideDown_S", racks.bottom, 3, 4, existing, map);
     expect(res).toEqual({ ok: false, code: "OVERLAP", reason: "Overlaps another dish" });
   });
 });
