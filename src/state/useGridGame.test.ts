@@ -35,7 +35,7 @@ describe("useGridGame helpers", () => {
   it("resolves a tap anywhere inside a valid dish footprint to its covering anchor", () => {
     const s1 = itemMap.get("s1")!;
     const anchors = validAnchorsFor(s1, "upright_EW", racks.top, [], itemMap);
-    // Anchor (1, 2) covers cells (1,2), (2,2), (3,2), (4,2). Tapping (3,2) should snap cleanly.
+    // Anchor (2, 2) covers cells (2,2), (3,2), (4,2), (5,2) in the open bay between x=1 and x=5.
     const resolved = resolveTapAnchor(3, 2, s1, "upright_EW", anchors);
     expect(resolved).not.toBeNull();
     expect(resolved!.z).toBe(2);
@@ -44,15 +44,15 @@ describe("useGridGame helpers", () => {
   it("prefers nesting anchor when tapping inside a placed saucepan cavity", () => {
     const bowl = itemMap.get("bowl")!;
     const existing = [
-      { itemId: "pot", rack: "bottom" as const, x: 3, z: 4, orientationId: "upsideDown_S" },
+      { itemId: "pot", rack: "bottom" as const, x: 8, z: 2, orientationId: "upsideDown_S" },
     ];
     const anchors = validAnchorsFor(bowl, "upsideDown", racks.bottom, existing, itemMap);
     // Center of saucepan at (3, 4) should resolve to hostItemId === "pot"
-    const resolved = resolveTapAnchor(3, 4, bowl, "upsideDown", anchors);
+    const resolved = resolveTapAnchor(8, 2, bowl, "upsideDown", anchors);
     expect(resolved).not.toBeNull();
     expect(resolved!.hostItemId).toBe("pot");
-    expect(resolved!.x).toBe(3);
-    expect(resolved!.z).toBe(4);
+    expect(resolved!.x).toBe(8);
+    expect(resolved!.z).toBe(2);
   });
 
   it("returns null when tapping an invalid cell like top rack for saucepan", () => {
@@ -92,8 +92,8 @@ describe("hold-and-drag state helpers", () => {
   it("removes a dragged host together with any nested guests (so snap-back restores both)", async () => {
     const { removeWithNestedGuests } = await import("./useGridGame.ts");
     const placements = [
-      { itemId: "pot", rack: "bottom" as const, x: 3, z: 4, orientationId: "upsideDown_S" },
-      { itemId: "bowl", rack: "bottom" as const, x: 3, z: 4, orientationId: "upsideDown", hostItemId: "pot" },
+      { itemId: "pot", rack: "bottom" as const, x: 8, z: 2, orientationId: "upsideDown_S" },
+      { itemId: "bowl", rack: "bottom" as const, x: 8, z: 2, orientationId: "upsideDown", hostItemId: "pot" },
       { itemId: "s1", rack: "top" as const, x: 1, z: 2, orientationId: "upright_EW" },
     ];
     const remaining = removeWithNestedGuests(placements, "pot");
@@ -115,7 +115,7 @@ describe("hold-and-drag state helpers", () => {
 
     // Valid cell on bottom rack -> null (no error pill)
     const botAnchors = validAnchorsFor(pot, "upsideDown_S", racks.bottom, [], itemMap);
-    const valid = resolveLiveDragReason(pot, "upsideDown_S", racks.bottom, { x: 3, z: 4 }, [], itemMap, botAnchors);
+    const valid = resolveLiveDragReason(pot, "upsideDown_S", racks.bottom, { x: 8, z: 2 }, [], itemMap, botAnchors);
     expect(valid).toBeNull();
   });
 
@@ -125,5 +125,35 @@ describe("hold-and-drag state helpers", () => {
     expect(GHOST_STYLE.valid.padOutline).toBe("#F2B33D");
     expect(GHOST_STYLE.valid.meshFill).toBe("#FFF8E3");
     expect(GHOST_STYLE.invalid.padOutline).toBe("#EA5B45");
+  });
+});
+
+
+describe("pickTapPlaceAnchor (tap-to-place hop out)", () => {
+  it("picks a deterministic valid upright spot on the active rack for a small plate", async () => {
+    const { pickTapPlaceAnchor } = await import("./useGridGame.ts");
+    const l1 = GRID_LEVELS[0];
+    const racks = buildRacksForLevel(l1.foldedProngBanks);
+    const itemMap = new Map(l1.items.map((i) => [i.id, i]));
+    const s1 = itemMap.get("s1")!;
+
+    const pick = pickTapPlaceAnchor(s1, "upright_EW", racks.top, [], itemMap);
+    expect(pick).not.toBeNull();
+    expect(pick!.orientationId).toBe("upright_EW");
+    expect(pick!.anchor.hostItemId).toBeUndefined();
+  });
+
+  it("returns null when tapping a bottom-only saucepan while viewing the top rack, and finds the folded bay on bottom", async () => {
+    const { pickTapPlaceAnchor } = await import("./useGridGame.ts");
+    const l1 = GRID_LEVELS[0];
+    const racks = buildRacksForLevel(l1.foldedProngBanks);
+    const itemMap = new Map(l1.items.map((i) => [i.id, i]));
+    const pot = itemMap.get("pot")!;
+
+    expect(pickTapPlaceAnchor(pot, "upsideDown_S", racks.top, [], itemMap)).toBeNull();
+
+    const botPick = pickTapPlaceAnchor(pot, "upsideDown_S", racks.bottom, [], itemMap);
+    expect(botPick).not.toBeNull();
+    expect(botPick!.orientationId).toBe("upsideDown_S");
   });
 });

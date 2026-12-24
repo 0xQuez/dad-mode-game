@@ -166,12 +166,11 @@ export default function App() {
             unplacedItems={game.unplacedItems}
             placements={game.placements}
             activeRack={game.activeRack}
-            selectedItemId={game.selectedItemId}
             draggingItemId={game.draggingItemId}
             dragSource={game.dragOrigin?.source ?? null}
             dragOverTray={game.dragOverTray}
             hoverCell={game.hoverCell}
-            onSelectItem={game.selectItem}
+            onTapPlaceItem={game.tapPlaceFromTray}
             onStartDrag={game.beginDragInventoryItem}
             onSwapRack={game.swapRack}
             onRequestStartWash={game.requestStartWash}

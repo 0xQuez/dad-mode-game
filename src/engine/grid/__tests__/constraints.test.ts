@@ -42,28 +42,41 @@ describe("grid constraint checks", () => {
     expect(allowed.ok).toBe(true);
   });
 
-  it("allows upright small plates in 1-unit lanes between active top-rack prong borders", () => {
+  it("has 4 traditional front-to-back prong lines on the top rack (cols 1|2, 5|6, 6|7, 10|11) and full grid on bottom", () => {
     const racks = buildRacksForLevel(["bottom-back-right"]);
+    const topXs = Array.from(new Set(racks.top.prongEdges.map((e) => e.x))).sort((a, b) => a - b);
+    expect(topXs).toEqual([1, 5, 6, 10]);
+    expect(racks.top.prongEdges.every((e) => e.axis === "x")).toBe(true);
+
+    // Upright NS plate fits in any column lane (including center col 6 between x=5 and x=6)
     const plate = item("s1", "smallPlate");
     const map = new Map([[plate.id, plate]]);
-    // Row z=2 spans x=1..4, parallel to z-border prongs (never crosses a prong border)
-    const ok = validatePlacement(plate, "upright_EW", racks.top, 1, 2, [], map);
-    expect(ok.ok).toBe(true);
-    // Perpendicular NS plate crossing z=2..5 at x=2 clips the z-border prongs
-    const bad = validatePlacement(plate, "upright_NS", racks.top, 2, 2, [], map);
-    expect(bad).toEqual({ ok: false, code: "PRONG_CLIP", reason: "Clips prong" });
+    expect(validatePlacement(plate, "upright_NS", racks.top, 6, 2, [], map).ok).toBe(true);
+    // Upright EW plate fits cleanly inside the 4-col bay (cols 2..5) between x=1 and x=5
+    expect(validatePlacement(plate, "upright_EW", racks.top, 2, 2, [], map).ok).toBe(true);
+    // Upright EW plate straddling x=1 (cols 0..3) clips the left prong line
+    expect(validatePlacement(plate, "upright_EW", racks.top, 0, 2, [], map)).toEqual({
+      ok: false,
+      code: "PRONG_CLIP",
+      reason: "Clips prong",
+    });
+
+    // Bottom rack (unfolded) covers all non-basket columns 0..10
+    const allBottom = buildRacksForLevel([]);
+    const botXs = Array.from(new Set(allBottom.bottom.prongEdges.map((e) => e.x))).sort((a, b) => a - b);
+    expect(botXs).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
   it("blocks spray-arm violations immediately on drop with reason pill", () => {
     // Custom bottom rack with a lower spray-wand clearance to test a 25cm sideways skillet
-    const racks = buildRacksForLevel(["bottom-back-right"]);
+    const racks = buildRacksForLevel(["bottom-back-right", "bottom-front-right"]);
     const tightRack = {
       ...racks.bottom,
       sprayWand: { ...racks.bottom.sprayWand!, maxHeightCm: 20.0 },
     };
     const skillet = item("pan", "skillet");
     const map = new Map([[skillet.id, skillet]]);
-    const res = validatePlacement(skillet, "sideLeft", tightRack, 4, 2, [], map);
+    const res = validatePlacement(skillet, "sideLeft", tightRack, 8, 2, [], map);
     expect(res).toEqual({ ok: false, code: "SPRAY_ARM_BLOCKED", reason: "Blocks the spray arm" });
   });
 

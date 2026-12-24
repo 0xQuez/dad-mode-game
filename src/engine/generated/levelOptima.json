@@ -8,14 +8,14 @@
       {
         "itemId": "pot",
         "rack": "bottom",
-        "x": 2,
+        "x": 8,
         "z": 2,
         "orientationId": "upsideDown_S"
       },
       {
         "itemId": "bowl",
         "rack": "bottom",
-        "x": 2,
+        "x": 8,
         "z": 2,
         "orientationId": "upsideDown",
         "hostItemId": "pot"
