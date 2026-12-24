@@ -145,9 +145,9 @@ export function resolveTapAnchor(
   if (covering.length === 0) return null;
 
   covering.sort((a, b) => {
-    // Prefer nesting first, then crevice, then closest center
-    const nestA = a.anchor.hostItemId ? 1 : 0;
-    const nestB = b.anchor.hostItemId ? 1 : 0;
+    // Prefer nesting first (either guest-into-host or host-over-guest), then crevice, then closest center
+    const nestA = a.anchor.hostItemId || a.anchor.nestedGuestIds?.length ? 1 : 0;
+    const nestB = b.anchor.hostItemId || b.anchor.nestedGuestIds?.length ? 1 : 0;
     if (nestA !== nestB) return nestB - nestA;
     const crevA = a.anchor.isCrevice ? 1 : 0;
     const crevB = b.anchor.isCrevice ? 1 : 0;
@@ -585,13 +585,17 @@ export function useGridGame(): GridGameState {
           orientationId: orientId,
           ...(resolved.hostItemId ? { hostItemId: resolved.hostItemId } : {}),
         };
-        const nextPlacements = [...placements, nextPlacement];
+        const adoptedSet = resolved.nestedGuestIds?.length ? new Set(resolved.nestedGuestIds) : null;
+        const basePlacements = adoptedSet
+          ? placements.map((p) => (adoptedSet.has(p.itemId) ? { ...p, hostItemId: item.id } : p))
+          : placements;
+        const nextPlacements = [...basePlacements, nextPlacement];
         setUndoStack((prev) => [...prev, placements]);
         setPlacements(nextPlacements);
         setBlockedFeedback(null);
         setHoverCell(null);
         setDraggingItemId(null);
-        if (resolved.hostItemId) sfx.playNest(); else sfx.playPlace(item.archetype === "saucepan");
+        if (resolved.hostItemId || resolved.nestedGuestIds?.length) sfx.playNest(); else sfx.playPlace(item.archetype === "saucepan");
         vibrate(15);
 
         // Auto-select next unplaced dish
@@ -722,7 +726,11 @@ export function useGridGame(): GridGameState {
           orientationId: orientId,
           ...(resolved.hostItemId ? { hostItemId: resolved.hostItemId } : {}),
         };
-        const nextPlacements = [...placements, nextPlacement];
+        const adoptedSet = resolved.nestedGuestIds?.length ? new Set(resolved.nestedGuestIds) : null;
+        const basePlacements = adoptedSet
+          ? placements.map((p) => (adoptedSet.has(p.itemId) ? { ...p, hostItemId: item.id } : p))
+          : placements;
+        const nextPlacements = [...basePlacements, nextPlacement];
         const orig = origin?.originalPlacement;
         const actuallyChanged =
           !orig ||
@@ -740,7 +748,7 @@ export function useGridGame(): GridGameState {
         setHoverCell(null);
         setDraggingItemId(null);
         updateDragOrigin(null);
-        if (resolved.hostItemId) sfx.playNest();
+        if (resolved.hostItemId || resolved.nestedGuestIds?.length) sfx.playNest();
         else sfx.playPlace(item.archetype === "saucepan");
         vibrate(15);
 

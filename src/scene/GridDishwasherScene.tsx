@@ -30,6 +30,7 @@ import {
 import { CellPad, GhostCellPad, GridDishMesh } from "./GridDishMesh.tsx";
 import {
   computeFrontCameraFit,
+  computeOverheadCameraFit,
   projectRackOutline,
   projectedRacksChanged,
 } from "./rackProjection.ts";
@@ -60,7 +61,7 @@ export interface GridDishwasherSceneProps {
 }
 
 const RACK_PULL_OUT_Z = 14;
-const RACK_HIDDEN_Z = -96;
+const RACK_HIDDEN_Z = -140;
 
 /** Wire rack geometry + prongs snapped strictly to 4 cm cell borders + folded prongs + silverware basket. */
 function WireRack({
@@ -449,15 +450,16 @@ function SceneContent(props: GridDishwasherSceneProps) {
 
     if (isOverhead) {
       const fy = rackFloorY(activeRack);
-      const rad = THREE.MathUtils.degToRad(overheadAngle);
-      const dist = 94 * portraitScale;
-      // Offset look target slightly forward (+z) so rack sits comfortably between top HUD and bottom tray
-      desiredTarget.set(0, fy, RACK_PULL_OUT_Z + 2.5);
-      desiredPos.set(
-        0,
-        fy + Math.sin(rad) * dist,
-        RACK_PULL_OUT_Z + 2.5 + Math.cos(rad) * dist,
+      const fit = computeOverheadCameraFit(
+        size.width,
+        size.height,
+        40,
+        overheadAngle,
+        fy,
+        RACK_PULL_OUT_Z,
       );
+      desiredPos.set(...fit.pos);
+      desiredTarget.set(...fit.target);
     } else if (phase === "start") {
       desiredTarget.set(0, 34, 4);
       desiredPos.set(0, 42, 134 * portraitScale);
@@ -674,7 +676,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
     const gold = new Set<string>();
 
     for (const a of validAnchors) {
-      const targetSet = a.hostItemId ? purple : a.isCrevice ? gold : green;
+      const targetSet = a.hostItemId || a.nestedGuestIds?.length ? purple : a.isCrevice ? gold : green;
       for (const c of fp.cells) {
         targetSet.add(`${a.x + c.dx},${a.z + c.dz}`);
       }
@@ -710,7 +712,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
         x: resolved.x,
         z: resolved.z,
         fp,
-        kind: resolved.hostItemId
+        kind: resolved.hostItemId || resolved.nestedGuestIds?.length
           ? ("nest" as const)
           : resolved.isCrevice
             ? ("crevice" as const)
@@ -784,7 +786,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
             const hit = findPlacedAtCell(rackId, cell.x, cell.z);
             if (!hit) return;
             const canNestHere =
-              Boolean(selectedItem) && validAnchors.some((a) => a.hostItemId === hit.itemId);
+              Boolean(selectedItem) && validAnchors.some((a) => a.hostItemId === hit.itemId || a.nestedGuestIds?.includes(hit.itemId));
             if (!canNestHere) {
               e.stopPropagation();
               handlePlacedDishPointerDown(hit.itemId, e);
@@ -802,7 +804,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
             if (cell && rackId === activeRack) {
               const hit = findPlacedAtCell(rackId, cell.x, cell.z);
               const canNestHere =
-                hit && Boolean(selectedItem) && validAnchors.some((a) => a.hostItemId === hit.itemId);
+                hit && Boolean(selectedItem) && validAnchors.some((a) => a.hostItemId === hit.itemId || a.nestedGuestIds?.includes(hit.itemId));
               if (hit && !canNestHere) {
                 e.stopPropagation();
                 onPickupItem(hit.itemId);
@@ -936,7 +938,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
           isOverhead &&
           rackId === activeRack &&
           Boolean(selectedItem) &&
-          validAnchors.some((a) => a.hostItemId === p.itemId);
+          validAnchors.some((a) => a.hostItemId === p.itemId || a.nestedGuestIds?.includes(p.itemId));
 
         return (
           <GridDishMesh

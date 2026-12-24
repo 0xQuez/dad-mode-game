@@ -71,11 +71,31 @@ function groupDirtyDishes(unplacedItems: readonly DishItem[]): DishGroup[] {
   return Array.from(map.values()).sort((a, b) => a.order - b.order);
 }
 
-function PlateButtonIcon() {
+/** Crisp 28px dirty-plate SVG icon (plate + grime marks + soap bubbles) for the 54px floating button. */
+function DirtyPlateFabIcon({ allLoaded }: { allLoaded: boolean }) {
   return (
-    <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true">
-      <circle cx="14" cy="14" r="11.5" fill="#fffaf0" stroke="#2d5fc2" strokeWidth="2.6" />
-      <circle cx="14" cy="14" r="7.2" fill="none" stroke="#d8e4f5" strokeWidth="1.6" />
+    <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      {/* Outer ceramic plate */}
+      <circle cx="14" cy="14.5" r="11" fill="#FFFDF5" stroke="#4D2F04" strokeWidth="2.2" />
+      {/* Inner rim */}
+      <circle cx="14" cy="14.5" r="7.2" fill="#F3E3C3" stroke="#C98A1E" strokeWidth="1.3" />
+      {allLoaded ? (
+        /* Sparkle shine when all loaded */
+        <path
+          d="M14 9.5L15.1 12.9L18.5 14L15.1 15.1L14 18.5L12.9 15.1L9.5 14L12.9 12.9L14 9.5Z"
+          fill="#47933B"
+        />
+      ) : (
+        <>
+          {/* Subtle grime smudge marks */}
+          <ellipse cx="11.5" cy="13.2" rx="2.1" ry="1.2" transform="rotate(-18 11.5 13.2)" fill="#C98A1E" opacity="0.72" />
+          <circle cx="16.2" cy="16.5" r="1.45" fill="#B83C2B" opacity="0.58" />
+          <circle cx="13.8" cy="17.2" r="0.85" fill="#C98A1E" opacity="0.65" />
+          {/* Two little soap/water bubbles */}
+          <circle cx="19.8" cy="8.2" r="2.1" fill="#8FD1EA" stroke="#2B3A42" strokeWidth="1.2" />
+          <circle cx="22.8" cy="11.4" r="1.25" fill="#DDF5FF" stroke="#2B3A42" strokeWidth="1.0" />
+        </>
+      )}
     </svg>
   );
 }
@@ -412,7 +432,6 @@ export function PinnedDishTray({
   selectedItemId,
   expanded,
   canDrag,
-  isFrontView = false,
   onToggleExpanded,
   onSelectItem,
   onPickupItem,
@@ -516,7 +535,7 @@ export function PinnedDishTray({
 
   return (
     <>
-      {/* Bottom bar (§17.2, §17.4, §17.5) */}
+      {/* Bottom bar: compact selected-dish / Start Wash on left + discreet 54px circular Dirty dishes FAB on bottom-right */}
       <div
         style={{
           position: "fixed",
@@ -536,193 +555,190 @@ export function PinnedDishTray({
             maxWidth: 420,
             display: "flex",
             alignItems: "center",
-            justifyContent: allLoaded
-              ? "space-between"
-              : selectedItem
-                ? "space-between"
-                : isFrontView
-                  ? "center"
-                  : "flex-end",
+            justifyContent: allLoaded || selectedItem ? "space-between" : "flex-end",
             gap: 10,
-            pointerEvents: "auto",
+            pointerEvents: "none",
           }}
         >
-          {/* §17.5 All loaded: green Start Wash beside green "✓ All loaded!" */}
+          {/* Left slot: Start Wash when all loaded, or compact STILL SELECTED chip when a dish is active */}
           {allLoaded ? (
-            <>
-              <button
-                type="button"
-                data-start-wash-all-loaded="true"
-                className="btn-3d btn-green"
-                onClick={onRequestStartWash}
+            <button
+              type="button"
+              data-start-wash-all-loaded="true"
+              className="btn-3d btn-green"
+              onClick={onRequestStartWash}
+              style={{
+                flex: 1,
+                height: 54,
+                borderRadius: 24,
+                fontSize: 18,
+                fontWeight: 800,
+                pointerEvents: "auto",
+              }}
+            >
+              Start Wash
+            </button>
+          ) : selectedItem ? (
+            <button
+              type="button"
+              data-selected-dish-pill="true"
+              data-selected-item-id={selectedItem.id}
+              onPointerDown={(e) => beginPendingTrayDrag(selectedItem.id, e)}
+              onClick={() => {
+                if (suppressTrayClickRef.current) return;
+                onToggleExpanded(true);
+              }}
+              style={{
+                position: "relative",
+                flex: 1,
+                minWidth: 0,
+                maxWidth: 290,
+                height: 54,
+                borderRadius: 22,
+                padding: "3px 12px 0",
+                background: "#fffaf0",
+                border: "2.5px solid #F2B33D",
+                boxShadow: "0 4px 0 #C98A1E, 0 8px 18px rgba(15, 58, 56, 0.2)",
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                textAlign: "left",
+                cursor: canDrag ? "grab" : "pointer",
+                touchAction: canDrag ? "none" : "manipulation",
+                pointerEvents: "auto",
+              }}
+            >
+              <span
                 style={{
-                  flex: 1,
-                  height: 62,
-                  borderRadius: 24,
-                  fontSize: 19,
-                  fontWeight: 800,
-                }}
-              >
-                Start Wash
-              </button>
-              <div
-                data-all-loaded-pill="true"
-                aria-disabled="true"
-                style={{
-                  flex: 1.15,
-                  height: 62,
-                  borderRadius: 24,
-                  background: "linear-gradient(180deg, #52cf66 0%, #34b44a 100%)",
-                  boxShadow: "0 5px 0 #238334, inset 0 2px 0 rgba(255,255,255,0.35)",
-                  color: "#ffffff",
-                  fontSize: 18,
-                  fontWeight: 800,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  cursor: "default",
-                  userSelect: "none",
-                }}
-              >
-                <span aria-hidden="true">✓</span>
-                <span>All loaded!</span>
-              </div>
-            </>
-          ) : (
-            <>
-              {/* §17.4 Cream selected-type chip with mustard outline & STILL SELECTED tag */}
-              {selectedItem && (
-                <button
-                  type="button"
-                  data-selected-dish-pill="true"
-                  data-selected-item-id={selectedItem.id}
-                  onPointerDown={(e) => {
-                    if (!canDrag) return;
-                    e.currentTarget.setPointerCapture?.(e.pointerId);
-                    onStartDrag(selectedItem.id);
-                  }}
-                  onClick={() => onToggleExpanded(true)}
-                  style={{
-                    position: "relative",
-                    flex: 1,
-                    minWidth: 0,
-                    height: 64,
-                    borderRadius: 24,
-                    padding: "4px 12px 0",
-                    background: "#fffaf0",
-                    border: "2.5px solid #f5b32e",
-                    boxShadow: "0 5px 0 #d39116, 0 8px 18px rgba(15, 58, 56, 0.2)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    textAlign: "left",
-                    cursor: canDrag ? "grab" : "pointer",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: -10,
-                      left: "50%",
-                      transform: "translateX(-50%)",
-                      padding: "1.5px 9px",
-                      borderRadius: 999,
-                      background: "#f5b32e",
-                      color: "#4d2f04",
-                      fontSize: 9.5,
-                      fontWeight: 800,
-                      letterSpacing: "0.04em",
-                      whiteSpace: "nowrap",
-                      boxShadow: "0 2px 4px rgba(0,0,0,0.14)",
-                    }}
-                  >
-                    STILL SELECTED
-                  </span>
-                  <DishIcon
-                    archetype={selectedItem.archetype}
-                    variantId={selectedItem.variantId}
-                    size={34}
-                  />
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: 13.5,
-                        fontWeight: 800,
-                        color: "#153a38",
-                        lineHeight: 1.12,
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {selectedDisplayName} ×{remainingOfSelectedType} left
-                    </div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: "#7a5310" }}>
-                      {canDrag ? "drag or tap a slot" : "tap a slot to place"}
-                    </div>
-                  </div>
-                </button>
-              )}
-
-              {/* §17.2 Mustard "Dirty dishes" pill button with plate icon & red top-right count badge */}
-              <button
-                type="button"
-                data-dirty-dishes-btn="true"
-                className="btn-3d"
-                onClick={() => onToggleExpanded(true)}
-                style={{
-                  position: "relative",
-                  height: 64,
-                  padding: selectedItem ? "0 18px" : "0 26px",
-                  borderRadius: 26,
-                  background: "linear-gradient(180deg, #ffd466 0%, #f5b32e 100%)",
-                  boxShadow:
-                    "0 6px 0 #c78112, 0 10px 22px rgba(10, 44, 42, 0.24), inset 0 2px 0 rgba(255,255,255,0.5)",
+                  position: "absolute",
+                  top: -9,
+                  left: 16,
+                  padding: "1px 8px",
+                  borderRadius: 999,
+                  background: "#F2B33D",
                   color: "#4d2f04",
-                  fontSize: selectedItem ? 16.5 : 18.5,
+                  fontSize: 9,
+                  fontWeight: 800,
+                  letterSpacing: "0.04em",
+                  whiteSpace: "nowrap",
+                  boxShadow: "0 2px 4px rgba(0,0,0,0.14)",
+                }}
+              >
+                STILL SELECTED
+              </span>
+              <DishIcon
+                archetype={selectedItem.archetype}
+                variantId={selectedItem.variantId}
+                size={30}
+              />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 800,
+                    color: "#153a38",
+                    lineHeight: 1.12,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {selectedDisplayName} ×{remainingOfSelectedType} left
+                </div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: "#7a5310" }}>
+                  {canDrag ? "drag or tap a slot" : "tap a slot to place"}
+                </div>
+              </div>
+            </button>
+          ) : null}
+
+          {/* Discreet 54px circular floating Dirty dishes button in bottom-right corner */}
+          <button
+            type="button"
+            data-dirty-dishes-btn="true"
+            aria-label={
+              allLoaded
+                ? "All dishes loaded — open dish list"
+                : `Dirty dishes (${unplacedItems.length} left)`
+            }
+            className="btn-3d"
+            onClick={() => onToggleExpanded(true)}
+            style={{
+              position: "relative",
+              width: 54,
+              height: 54,
+              minWidth: 54,
+              borderRadius: "50%",
+              padding: 0,
+              background: allLoaded
+                ? "linear-gradient(180deg, #7FD06C 0%, #6BBF59 100%)"
+                : "linear-gradient(180deg, #FFD466 0%, #F2B33D 100%)",
+              boxShadow: allLoaded
+                ? "0 4px 0 #47933B, 0 8px 18px rgba(10, 44, 42, 0.26), inset 0 2px 0 rgba(255,255,255,0.45)"
+                : "0 4px 0 #C98A1E, 0 8px 18px rgba(10, 44, 42, 0.26), inset 0 2px 0 rgba(255,255,255,0.5)",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              pointerEvents: "auto",
+            }}
+          >
+            <DirtyPlateFabIcon allLoaded={allLoaded} />
+            {allLoaded ? (
+              <span
+                data-all-loaded-badge="true"
+                style={{
+                  position: "absolute",
+                  top: -5,
+                  right: -5,
+                  width: 22,
+                  height: 22,
+                  borderRadius: "50%",
+                  background: "#47933B",
+                  border: "2px solid #ffffff",
+                  boxShadow: "0 2px 6px rgba(0,0,0,0.24)",
+                  color: "#ffffff",
+                  fontSize: 12,
                   fontWeight: 800,
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: 9,
-                  flexShrink: 0,
+                  lineHeight: 1,
                 }}
               >
-                <PlateButtonIcon />
-                <span>Dirty dishes</span>
-                {/* Red round count badge at top-right corner */}
-                <span
-                  data-dirty-count={unplacedItems.length}
-                  style={{
-                    position: "absolute",
-                    top: -8,
-                    right: -6,
-                    minWidth: 30,
-                    height: 30,
-                    padding: "0 7px",
-                    borderRadius: "50%",
-                    background: "#e8453c",
-                    border: "2.5px solid #ffffff",
-                    boxShadow: "0 3px 8px rgba(0, 0, 0, 0.24)",
-                    color: "#ffffff",
-                    fontSize: 14,
-                    fontWeight: 800,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {unplacedItems.length}
-                </span>
-              </button>
-            </>
-          )}
+                ✓
+              </span>
+            ) : (
+              <span
+                data-dirty-count={unplacedItems.length}
+                style={{
+                  position: "absolute",
+                  top: -5,
+                  right: -5,
+                  minWidth: 22,
+                  height: 22,
+                  padding: "0 5px",
+                  borderRadius: 999,
+                  background: "#EA5B45",
+                  border: "2px solid #ffffff",
+                  boxShadow: "0 2px 6px rgba(0,0,0,0.24)",
+                  color: "#ffffff",
+                  fontSize: 12,
+                  fontWeight: 800,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  lineHeight: 1,
+                }}
+              >
+                {unplacedItems.length}
+              </span>
+            )}
+          </button>
         </div>
       </div>
-
       {/* §17.3 Opened "Dirty dishes" teal bottom sheet (v6-03-dirty-dishes-open.png) */}
-      {expanded && !allLoaded && (
+      {expanded && (
         <div
           role="dialog"
           aria-modal="true"

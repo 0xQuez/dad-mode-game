@@ -203,3 +203,130 @@ export function projectedRacksChanged(
   }
   return false;
 }
+
+export interface OverheadFitMargins {
+  readonly sidePadPx: number;
+  readonly topPadPx: number;
+  readonly bottomPadPx: number;
+}
+
+/**
+ * Compute exact overhead camera position & target by projecting the 8 corners of the
+ * 3D rack bounding box (52x48cm + wire walls) so the entire rack outline stays visible
+ * with safe margins on both mobile (390x844) and desktop at 80° and 70°.
+ */
+export function computeOverheadCameraFit(
+  viewportW: number,
+  viewportH: number,
+  fovDeg: number,
+  angleDeg: number,
+  rackFloorY: number,
+  rackZ: number,
+  margins?: Partial<OverheadFitMargins>,
+): { pos: [number, number, number]; target: [number, number, number]; dist: number } {
+  const safeW = Math.max(240, viewportW);
+  const safeH = Math.max(240, viewportH);
+  const sidePadPx = margins?.sidePadPx ?? Math.max(14, Math.round(safeW * 0.045));
+  const topPadPx = margins?.topPadPx ?? (safeH < 640 ? 96 : 118);
+  const bottomPadPx = margins?.bottomPadPx ?? (safeW < 520 ? 182 : 162);
+
+  const halfW = RACK_HALF_W_CM + 0.7;
+  const halfD = RACK_HALF_D_CM + 0.7;
+  const wallH = 5.2;
+  const rad = THREE.MathUtils.degToRad(angleDeg);
+  const sinA = Math.sin(rad);
+  const cosA = Math.cos(rad);
+
+  const corners: THREE.Vector3[] = [];
+  for (const x of [-halfW, halfW]) {
+    for (const y of [rackFloorY - 0.2, rackFloorY + wallH]) {
+      for (const z of [rackZ - halfD, rackZ + halfD]) {
+        corners.push(new THREE.Vector3(x, y, z));
+      }
+    }
+  }
+
+  const cam = new THREE.PerspectiveCamera(fovDeg, safeW / safeH, 1, 800);
+  const tmp = new THREE.Vector3();
+
+  const projectBounds = (dist: number, targetZOffset: number) => {
+    const tz = rackZ + targetZOffset;
+    cam.position.set(0, rackFloorY + sinA * dist, tz + cosA * dist);
+    cam.lookAt(0, rackFloorY, tz);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const c of corners) {
+      tmp.copy(c).project(cam);
+      const sx = (tmp.x * 0.5 + 0.5) * safeW;
+      const sy = (-tmp.y * 0.5 + 0.5) * safeH;
+      if (sx < minX) minX = sx;
+      if (sx > maxX) maxX = sx;
+      if (sy < minY) minY = sy;
+      if (sy > maxY) maxY = sy;
+    }
+    return { minX, maxX, minY, maxY };
+  };
+
+  // Desired vertical center of the usable band between topPadPx and (safeH - bottomPadPx)
+  const usableTop = topPadPx;
+  const usableBottom = safeH - bottomPadPx;
+  const usableH = Math.max(120, usableBottom - usableTop);
+  const usableW = Math.max(120, safeW - sidePadPx * 2);
+  const bandCenterY = usableTop + usableH / 2;
+
+  // Binary search minimum distance where projected width <= usableW AND projected height <= usableH
+  let lo = 55;
+  let hi = 340;
+  let targetZOffset = 0;
+
+  for (let iter = 0; iter < 24; iter++) {
+    const mid = (lo + hi) / 2;
+    const b = projectBounds(mid, 0);
+    const w = b.maxX - b.minX;
+    const h = b.maxY - b.minY;
+    if (w <= usableW && h <= usableH) {
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+
+  let dist = hi;
+
+  // Shift targetZ so the projected rack vertical midpoint lands squarely at bandCenterY
+  for (let step = 0; step < 5; step++) {
+    const b = projectBounds(dist, targetZOffset);
+    const projMidY = (b.minY + b.maxY) / 2;
+    const errPx = bandCenterY - projMidY;
+    if (Math.abs(errPx) < 0.5) break;
+    // Moving targetZ forward (+z) shifts the rack UP on screen (smaller screen Y)
+    const pxPerCm = Math.max(1, (b.maxY - b.minY) / (halfD * 2));
+    targetZOffset -= errPx / pxPerCm;
+  }
+
+  // Final guard: if vertical shift slightly widened the near edge, bump dist just enough to keep all 4 margins exact
+  for (let guard = 0; guard < 10; guard++) {
+    const b = projectBounds(dist, targetZOffset);
+    if (
+      b.minX >= sidePadPx - 0.5 &&
+      b.maxX <= safeW - sidePadPx + 0.5 &&
+      b.minY >= usableTop - 0.5 &&
+      b.maxY <= usableBottom + 0.5
+    ) {
+      break;
+    }
+    dist *= 1.03;
+  }
+
+  const tz = rackZ + targetZOffset;
+  return {
+    pos: [0, rackFloorY + sinA * dist, tz + cosA * dist],
+    target: [0, rackFloorY, tz],
+    dist,
+  };
+}

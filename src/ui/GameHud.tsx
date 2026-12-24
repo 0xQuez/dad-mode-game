@@ -494,7 +494,7 @@ export function GameHud({
           style={{
             position: "fixed",
             left: "50%",
-            bottom: 92,
+            bottom: 80,
             transform: "translateX(-50%)",
             width: "100%",
             maxWidth: 420,
