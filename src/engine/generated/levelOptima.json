@@ -1,0 +1,87 @@
+{
+  "sunday-basics": {
+    "levelId": "sunday-basics",
+    "optimalUnits": 39,
+    "totalVolumeCm3": 5020,
+    "assignmentsChecked": 2,
+    "witness": [
+      {
+        "itemId": "pot",
+        "rack": "bottom",
+        "x": 2,
+        "z": 2,
+        "orientationId": "upsideDown_S"
+      },
+      {
+        "itemId": "bowl",
+        "rack": "bottom",
+        "x": 2,
+        "z": 2,
+        "orientationId": "upsideDown",
+        "hostItemId": "pot"
+      },
+      {
+        "itemId": "s1",
+        "rack": "top",
+        "x": 0,
+        "z": 0,
+        "orientationId": "upright_EW"
+      },
+      {
+        "itemId": "s2",
+        "rack": "top",
+        "x": 4,
+        "z": 0,
+        "orientationId": "upright_EW"
+      },
+      {
+        "itemId": "s3",
+        "rack": "top",
+        "x": 8,
+        "z": 0,
+        "orientationId": "upright_EW"
+      },
+      {
+        "itemId": "spat",
+        "rack": "top",
+        "x": 12,
+        "z": 0,
+        "orientationId": "flatCrevice_NS"
+      }
+    ],
+    "breakdown": [
+      {
+        "itemId": "pot",
+        "orientationId": "upsideDown_S",
+        "units": 24
+      },
+      {
+        "itemId": "bowl",
+        "orientationId": "upsideDown",
+        "units": 0,
+        "nestedIn": "pot",
+        "savedUnits": 5
+      },
+      {
+        "itemId": "s1",
+        "orientationId": "upright_EW",
+        "units": 4
+      },
+      {
+        "itemId": "s2",
+        "orientationId": "upright_EW",
+        "units": 4
+      },
+      {
+        "itemId": "s3",
+        "orientationId": "upright_EW",
+        "units": 4
+      },
+      {
+        "itemId": "spat",
+        "orientationId": "flatCrevice_NS",
+        "units": 3
+      }
+    ]
+  }
+}
