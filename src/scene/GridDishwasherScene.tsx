@@ -1,0 +1,840 @@
+import { useEffect, useMemo, useRef } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import type { ThreeEvent } from "@react-three/fiber";
+import * as THREE from "three";
+import { getFootprint, resolveTapAnchor } from "./sceneBridge.ts";
+import type {
+  DishItem,
+  GridPlacement,
+  RackGridSpec,
+  RackId,
+  ValidAnchor,
+} from "../engine/grid/index.ts";
+import type { BlockedFeedback, GamePhase, OverheadAngle } from "../state/useGridGame.ts";
+import {
+  BOTTOM_FLOOR_Y,
+  GRID_COLS,
+  GRID_ROWS,
+  RACK_HALF_D_CM,
+  RACK_HALF_W_CM,
+  TOP_FLOOR_Y,
+  UNIT_CM,
+  cellCenterX,
+  cellCenterZ,
+  rackFloorY,
+  worldToAnchorCell,
+  worldToCell,
+} from "./gridCoords.ts";
+import { CellPad, GridDishMesh } from "./GridDishMesh.tsx";
+
+export interface GridDishwasherSceneProps {
+  phase: GamePhase;
+  racks: Record<RackId, RackGridSpec>;
+  activeRack: RackId;
+  swappingRack: boolean;
+  overheadAngle: OverheadAngle;
+  placements: readonly GridPlacement[];
+  itemMap: ReadonlyMap<string, DishItem>;
+  selectedItem: DishItem | null;
+  selectedOrientationId: string | null;
+  validAnchors: readonly ValidAnchor[];
+  hoverCell: { x: number; z: number } | null;
+  draggingItemId: string | null;
+  blockedFeedback: BlockedFeedback | null;
+  onHoverCell: (cell: { x: number; z: number } | null) => void;
+  onTapCell: (x: number, z: number, overrideItemId?: string) => boolean;
+  onPickupItem: (itemId: string) => void;
+  onEndDrag: () => void;
+}
+
+const RACK_PULL_OUT_Z = 14;
+const RACK_HIDDEN_Z = -96;
+
+/** Wire rack geometry + prongs snapped strictly to 4 cm cell borders + folded prongs + silverware basket. */
+function WireRack({
+  spec,
+  showFoldedBackRight,
+  withSprayArmUnder,
+  spinningSprayArm,
+  children,
+}: {
+  spec: RackGridSpec;
+  showFoldedBackRight?: boolean;
+  withSprayArmUnder?: boolean;
+  spinningSprayArm?: boolean;
+  children?: React.ReactNode;
+}) {
+  const armRef = useRef<THREE.Group>(null);
+
+  useFrame((_, delta) => {
+    if (armRef.current && spinningSprayArm) {
+      armRef.current.rotation.y += delta * 11;
+    }
+  });
+
+  const wirePositions = useMemo(() => {
+    const xLines: number[] = [];
+    for (let i = 0; i <= GRID_COLS; i++) {
+      xLines.push(-RACK_HALF_W_CM + i * UNIT_CM);
+    }
+    const zLines: number[] = [];
+    for (let i = 0; i <= GRID_ROWS; i++) {
+      zLines.push(-RACK_HALF_D_CM + i * UNIT_CM);
+    }
+    return { xLines, zLines };
+  }, []);
+
+  // Deduplicate visual prong posts along active prongEdges
+  const prongPosts = useMemo(() => {
+    const out: { x: number; z: number; h: number }[] = [];
+    const seen = new Set<string>();
+    for (const e of spec.prongEdges) {
+      const px = e.axis === "x" ? cellCenterX(e.x) + UNIT_CM / 2 : cellCenterX(e.x);
+      const pz = e.axis === "z" ? cellCenterZ(e.z) + UNIT_CM / 2 : cellCenterZ(e.z);
+      const key = `${px.toFixed(1)},${pz.toFixed(1)}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({ x: px, z: pz, h: e.heightCm });
+      }
+    }
+    return out;
+  }, [spec.prongEdges]);
+
+  const w = GRID_COLS * UNIT_CM; // 52
+  const d = GRID_ROWS * UNIT_CM; // 48
+  const wallH = 5.4;
+
+  return (
+    <group>
+      {/* Subtle translucent floor tint so grid reads crisply */}
+      <mesh position={[0, -0.35, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[w, d]} />
+        <meshStandardMaterial color="#b9cdd6" roughness={0.85} transparent opacity={0.42} />
+      </mesh>
+
+      {/* Longitudinal wires (along Z) */}
+      {wirePositions.xLines.map((wx, idx) => (
+        <mesh key={`vx-${idx}`} position={[wx, -0.15, 0]} receiveShadow>
+          <boxGeometry args={[idx === 0 || idx === GRID_COLS ? 0.55 : 0.3, 0.32, d]} />
+          <meshStandardMaterial color="#f5f9fb" roughness={0.35} />
+        </mesh>
+      ))}
+
+      {/* Transverse wires (along X) */}
+      {wirePositions.zLines.map((wz, idx) => (
+        <mesh key={`vz-${idx}`} position={[0, -0.15, wz]} receiveShadow>
+          <boxGeometry args={[w, 0.32, idx === 0 || idx === GRID_ROWS ? 0.55 : 0.3]} />
+          <meshStandardMaterial color="#f5f9fb" roughness={0.35} />
+        </mesh>
+      ))}
+
+      {/* Perimeter upper rim rails */}
+      <mesh position={[0, wallH, -RACK_HALF_D_CM]}>
+        <boxGeometry args={[w + 0.6, 0.55, 0.55]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.3} />
+      </mesh>
+      <mesh position={[0, wallH, RACK_HALF_D_CM]}>
+        <boxGeometry args={[w + 0.6, 0.55, 0.55]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.3} />
+      </mesh>
+      <mesh position={[-RACK_HALF_W_CM, wallH, 0]}>
+        <boxGeometry args={[0.55, 0.55, d + 0.6]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.3} />
+      </mesh>
+      <mesh position={[RACK_HALF_W_CM, wallH, 0]}>
+        <boxGeometry args={[0.55, 0.55, d + 0.6]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.3} />
+      </mesh>
+
+      {/* Corner vertical posts */}
+      {[
+        [-RACK_HALF_W_CM, -RACK_HALF_D_CM],
+        [RACK_HALF_W_CM, -RACK_HALF_D_CM],
+        [-RACK_HALF_W_CM, RACK_HALF_D_CM],
+        [RACK_HALF_W_CM, RACK_HALF_D_CM],
+      ].map(([cx, cz], i) => (
+        <mesh key={`post-${i}`} position={[cx, wallH / 2, cz]}>
+          <boxGeometry args={[0.55, wallH, 0.55]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.3} />
+        </mesh>
+      ))}
+
+      {/* Active prongs strictly on cell borders */}
+      {prongPosts.map((p, i) => (
+        <group key={`pr-${i}`} position={[p.x, 0, p.z]}>
+          <mesh position={[0, p.h / 2, 0]} castShadow>
+            <cylinderGeometry args={[0.26, 0.3, p.h, 10]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.28} />
+          </mesh>
+          <mesh position={[0, p.h, 0]}>
+            <sphereGeometry args={[0.3, 10, 10]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.25} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Folded-down prong bank visual (bottom-back-right in Level 1) — lies flat on floor */}
+      {showFoldedBackRight &&
+        [1, 2, 3, 4].map((rz) => (
+          <mesh
+            key={`fold-${rz}`}
+            position={[cellCenterX(8), 0.25, cellCenterZ(rz) + UNIT_CM / 2]}
+          >
+            <boxGeometry args={[18, 0.42, 0.55]} />
+            <meshStandardMaterial color="#eef4f7" roughness={0.35} />
+          </mesh>
+        ))}
+
+      {/* Silverware basket on bottom rack cols 11..12, rows 1..10 */}
+      {spec.id === "bottom" && (
+        <group position={[cellCenterX(11.5), 0, cellCenterZ(5.5)]}>
+          {/* Basket base */}
+          <mesh position={[0, 0.4, 0]} receiveShadow>
+            <boxGeometry args={[7.6, 0.8, 39.2]} />
+            <meshStandardMaterial color="#2b74de" roughness={0.42} />
+          </mesh>
+          {/* Side walls */}
+          <mesh position={[-3.6, 5.0, 0]} castShadow>
+            <boxGeometry args={[0.45, 9.6, 39.2]} />
+            <meshStandardMaterial color="#3c86f0" roughness={0.38} />
+          </mesh>
+          <mesh position={[3.6, 5.0, 0]} castShadow>
+            <boxGeometry args={[0.45, 9.6, 39.2]} />
+            <meshStandardMaterial color="#3c86f0" roughness={0.38} />
+          </mesh>
+          {/* Front & back walls */}
+          <mesh position={[0, 5.0, -19.4]} castShadow>
+            <boxGeometry args={[7.6, 9.6, 0.45]} />
+            <meshStandardMaterial color="#3c86f0" roughness={0.38} />
+          </mesh>
+          <mesh position={[0, 5.0, 19.4]} castShadow>
+            <boxGeometry args={[7.6, 9.6, 0.45]} />
+            <meshStandardMaterial color="#3c86f0" roughness={0.38} />
+          </mesh>
+          {/* Compartment dividers */}
+          {[-11.5, -3.8, 3.8, 11.5].map((dz, i) => (
+            <mesh key={`div-${i}`} position={[0, 4.8, dz]}>
+              <boxGeometry args={[7.2, 8.8, 0.35]} />
+              <meshStandardMaterial color="#2769cb" roughness={0.45} />
+            </mesh>
+          ))}
+        </group>
+      )}
+
+      {/* Middle spray arm mounted UNDER the top rack (§14) */}
+      {withSprayArmUnder && (
+        <group ref={armRef} position={[0, -2.4, 0]}>
+          {/* Hub */}
+          <mesh position={[0, 0.6, 0]}>
+            <cylinderGeometry args={[2.2, 2.2, 1.8, 20]} />
+            <meshStandardMaterial color="#d8e3ea" roughness={0.32} metalness={0.2} />
+          </mesh>
+          {/* Rotating arm bar */}
+          <mesh rotation={[0, 0.45, 0]} castShadow>
+            <boxGeometry args={[41, 1.2, 3.2]} />
+            <meshStandardMaterial color="#e8f0f4" roughness={0.28} metalness={0.18} />
+          </mesh>
+        </group>
+      )}
+
+      {children}
+    </group>
+  );
+}
+
+/** Dishwasher cabinet, openable door, and kitchen surroundings. */
+function DishwasherCabinet({ doorClosed }: { doorClosed: boolean }) {
+  const doorRef = useRef<THREE.Group>(null);
+
+  useFrame((_, delta) => {
+    if (!doorRef.current) return;
+    const targetRot = doorClosed ? 0 : Math.PI * 0.47;
+    doorRef.current.rotation.x = THREE.MathUtils.lerp(
+      doorRef.current.rotation.x,
+      targetRot,
+      Math.min(1, delta * 7),
+    );
+  });
+
+  return (
+    <group>
+      {/* Kitchen backsplash wall */}
+      <mesh position={[0, 52, -32]} receiveShadow>
+        <planeGeometry args={[260, 160]} />
+        <meshStandardMaterial color="#c9f5f2" roughness={0.85} />
+      </mesh>
+
+      {/* Left & Right teal kitchen cabinets */}
+      <mesh position={[-54, 34, -4]} receiveShadow>
+        <boxGeometry args={[44, 76, 56]} />
+        <meshStandardMaterial color="#1f9b93" roughness={0.62} />
+      </mesh>
+      <mesh position={[54, 34, -4]} receiveShadow>
+        <boxGeometry args={[44, 76, 56]} />
+        <meshStandardMaterial color="#1f9b93" roughness={0.62} />
+      </mesh>
+
+      {/* Warm wood countertops */}
+      <mesh position={[-54, 73.5, -2]} receiveShadow>
+        <boxGeometry args={[46, 3.5, 60]} />
+        <meshStandardMaterial color="#f6e0b0" roughness={0.55} />
+      </mesh>
+      <mesh position={[54, 73.5, -2]} receiveShadow>
+        <boxGeometry args={[46, 3.5, 60]} />
+        <meshStandardMaterial color="#f6e0b0" roughness={0.55} />
+      </mesh>
+
+      {/* Dishwasher outer white frame */}
+      {/* Top control header */}
+      <mesh position={[0, 67, -2]} castShadow receiveShadow>
+        <boxGeometry args={[62, 10, 56]} />
+        <meshStandardMaterial color="#f5f8fa" roughness={0.35} />
+      </mesh>
+      {/* Control panel accents */}
+      <mesh position={[-14, 66.5, 26.2]}>
+        <boxGeometry args={[16, 1.5, 0.5]} />
+        <meshStandardMaterial color="#2ac2b7" roughness={0.3} />
+      </mesh>
+      <mesh position={[18, 66.5, 26.2]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[2.1, 2.1, 0.6, 20]} />
+        <meshStandardMaterial color="#f6b93b" roughness={0.3} />
+      </mesh>
+
+      {/* Left & right white frame pillars */}
+      <mesh position={[-29.5, 31, -2]}>
+        <boxGeometry args={[3.5, 62, 56]} />
+        <meshStandardMaterial color="#f3f7f9" roughness={0.35} />
+      </mesh>
+      <mesh position={[29.5, 31, -2]}>
+        <boxGeometry args={[3.5, 62, 56]} />
+        <meshStandardMaterial color="#f3f7f9" roughness={0.35} />
+      </mesh>
+
+      {/* Stainless steel interior tub back & sides & floor */}
+      <mesh position={[0, 31, -28]} receiveShadow>
+        <boxGeometry args={[56, 62, 2]} />
+        <meshStandardMaterial color="#9eb0bc" metalness={0.35} roughness={0.48} />
+      </mesh>
+      <mesh position={[-27.5, 31, -2]} receiveShadow>
+        <boxGeometry args={[1.2, 62, 52]} />
+        <meshStandardMaterial color="#8fa2af" metalness={0.35} roughness={0.5} />
+      </mesh>
+      <mesh position={[27.5, 31, -2]} receiveShadow>
+        <boxGeometry args={[1.2, 62, 52]} />
+        <meshStandardMaterial color="#8fa2af" metalness={0.35} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.5, -2]} receiveShadow>
+        <boxGeometry args={[56, 1.5, 52]} />
+        <meshStandardMaterial color="#9aaab6" metalness={0.35} roughness={0.5} />
+      </mesh>
+
+      {/* Hinged front door */}
+      <group ref={doorRef} position={[0, 1.5, 25.5]}>
+        <mesh position={[0, 29, 1.2]} receiveShadow castShadow>
+          <boxGeometry args={[61, 60, 2.4]} />
+          <meshStandardMaterial color="#cfdbe3" metalness={0.3} roughness={0.38} />
+        </mesh>
+        {/* Inner detergent dispenser detail */}
+        <mesh position={[8, 22, -0.2]}>
+          <boxGeometry args={[10, 7, 1]} />
+          <meshStandardMaterial color="#8f9fa9" roughness={0.45} />
+        </mesh>
+        <mesh position={[-10, 22, -0.2]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[3.2, 3.2, 0.8, 20]} />
+          <meshStandardMaterial color="#6e7f89" roughness={0.45} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/** Inner R3F scene with smooth camera rig, rack slide animation, and drag raycasting. */
+function SceneContent(props: GridDishwasherSceneProps) {
+  const {
+    phase,
+    racks,
+    activeRack,
+    overheadAngle,
+    placements,
+    itemMap,
+    selectedItem,
+    selectedOrientationId,
+    validAnchors,
+    hoverCell,
+    draggingItemId,
+    blockedFeedback,
+    onHoverCell,
+    onTapCell,
+    onPickupItem,
+    onEndDrag,
+  } = props;
+
+  const { camera, gl, size } = useThree();
+  const topRackRef = useRef<THREE.Group>(null);
+  const bottomRackRef = useRef<THREE.Group>(null);
+  const lookTargetRef = useRef(new THREE.Vector3(0, 34, 0));
+
+  const isOverhead = phase === "overhead";
+  const isWashing = phase === "washing";
+  const doorClosed = isWashing || phase === "score";
+
+  // Target Z positions for each rack
+  const topTargetZ = isOverhead
+    ? activeRack === "top"
+      ? RACK_PULL_OUT_Z
+      : RACK_HIDDEN_Z
+    : isWashing || phase === "score"
+      ? 0
+      : 4;
+
+  const bottomTargetZ = isOverhead
+    ? activeRack === "bottom"
+      ? RACK_PULL_OUT_Z
+      : RACK_HIDDEN_Z
+    : isWashing || phase === "score"
+      ? 0
+      : 4;
+
+  useFrame((_, delta) => {
+    const t = Math.min(1, delta * 9);
+
+    if (topRackRef.current) {
+      topRackRef.current.position.z = THREE.MathUtils.lerp(
+        topRackRef.current.position.z,
+        topTargetZ,
+        t,
+      );
+    }
+    if (bottomRackRef.current) {
+      bottomRackRef.current.position.z = THREE.MathUtils.lerp(
+        bottomRackRef.current.position.z,
+        bottomTargetZ,
+        t,
+      );
+    }
+
+    // Compute responsive camera distance so the 52cm rack fits cleanly on portrait phones (390x844) AND desktop
+    const aspect = size.width / Math.max(1, size.height);
+    const portraitScale = aspect < 0.72 ? 0.72 / Math.max(0.42, aspect) : 1.0;
+
+    const desiredPos = new THREE.Vector3();
+    const desiredTarget = new THREE.Vector3();
+
+    if (isOverhead) {
+      const fy = rackFloorY(activeRack);
+      const rad = THREE.MathUtils.degToRad(overheadAngle);
+      const dist = 94 * portraitScale;
+      // Offset look target slightly forward (+z) so rack sits comfortably between top HUD and bottom tray
+      desiredTarget.set(0, fy, RACK_PULL_OUT_Z + 2.5);
+      desiredPos.set(
+        0,
+        fy + Math.sin(rad) * dist,
+        RACK_PULL_OUT_Z + 2.5 + Math.cos(rad) * dist,
+      );
+    } else if (phase === "start") {
+      desiredTarget.set(0, 34, 4);
+      desiredPos.set(0, 42, 134 * portraitScale);
+    } else {
+      // front / washing / score / inventory
+      desiredTarget.set(0, 31, 4);
+      desiredPos.set(0, 38, 128 * portraitScale);
+    }
+
+    camera.position.lerp(desiredPos, t);
+    lookTargetRef.current.lerp(desiredTarget, t);
+    camera.lookAt(lookTargetRef.current);
+  });
+
+  // Global pointer tracking while dragging a dish from the bottom tray onto the 3D rack
+  useEffect(() => {
+    if (!draggingItemId || !isOverhead) return;
+    const item = itemMap.get(draggingItemId);
+    if (!item || !selectedOrientationId) return;
+    const fp = getFootprint(item.archetype, selectedOrientationId);
+    const fy = rackFloorY(activeRack);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -fy);
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const hitPoint = new THREE.Vector3();
+
+    const projectClient = (clientX: number, clientY: number): { x: number; z: number } | null => {
+      const rect = gl.domElement.getBoundingClientRect();
+      ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      const hit = raycaster.ray.intersectPlane(plane, hitPoint);
+      if (!hit) return null;
+      const localX = hitPoint.x;
+      const localZ = hitPoint.z - RACK_PULL_OUT_Z;
+      if (
+        localX < -RACK_HALF_W_CM - 6 ||
+        localX > RACK_HALF_W_CM + 6 ||
+        localZ < -RACK_HALF_D_CM - 6 ||
+        localZ > RACK_HALF_D_CM + 6
+      ) {
+        return null;
+      }
+      return worldToAnchorCell(localX, localZ, fp);
+    };
+
+    const handleMove = (e: PointerEvent) => {
+      const cell = projectClient(e.clientX, e.clientY);
+      onHoverCell(cell);
+    };
+
+    const handleUp = (e: PointerEvent) => {
+      const cell = projectClient(e.clientX, e.clientY);
+      if (cell) {
+        onTapCell(cell.x, cell.z, draggingItemId);
+      }
+      onHoverCell(null);
+      onEndDrag();
+    };
+
+    window.addEventListener("pointermove", handleMove, { passive: true });
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
+    return () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
+    };
+  }, [
+    draggingItemId,
+    isOverhead,
+    itemMap,
+    selectedOrientationId,
+    activeRack,
+    camera,
+    gl.domElement,
+    onHoverCell,
+    onTapCell,
+    onEndDrag,
+  ]);
+
+  // Compute highlighted cells for the active rack
+  const highlightedCells = useMemo(() => {
+    if (!isOverhead || !selectedItem || !selectedOrientationId) {
+      return { green: [] as string[], purple: [] as string[], gold: [] as string[] };
+    }
+    const fp = getFootprint(selectedItem.archetype, selectedOrientationId);
+    const green = new Set<string>();
+    const purple = new Set<string>();
+    const gold = new Set<string>();
+
+    for (const a of validAnchors) {
+      const targetSet = a.hostItemId ? purple : a.isCrevice ? gold : green;
+      for (const c of fp.cells) {
+        targetSet.add(`${a.x + c.dx},${a.z + c.dz}`);
+      }
+    }
+    // Remove overlaps so purple/gold take visual priority over green
+    for (const k of purple) {
+      green.delete(k);
+      gold.delete(k);
+    }
+    for (const k of gold) {
+      green.delete(k);
+    }
+    return {
+      green: Array.from(green),
+      purple: Array.from(purple),
+      gold: Array.from(gold),
+    };
+  }, [isOverhead, selectedItem, selectedOrientationId, validAnchors]);
+
+  // Resolve ghost preview when hovering or dragging
+  const ghostPreview = useMemo(() => {
+    if (!isOverhead || !selectedItem || !selectedOrientationId || !hoverCell) return null;
+    const fp = getFootprint(selectedItem.archetype, selectedOrientationId);
+    const resolved = resolveTapAnchor(
+      hoverCell.x,
+      hoverCell.z,
+      selectedItem,
+      selectedOrientationId,
+      validAnchors,
+    );
+    if (resolved) {
+      return {
+        x: resolved.x,
+        z: resolved.z,
+        fp,
+        kind: resolved.hostItemId
+          ? ("nest" as const)
+          : resolved.isCrevice
+            ? ("crevice" as const)
+            : ("valid" as const),
+      };
+    }
+    return {
+      x: hoverCell.x,
+      z: hoverCell.z,
+      fp,
+      kind: "invalid" as const,
+    };
+  }, [isOverhead, selectedItem, selectedOrientationId, hoverCell, validAnchors]);
+
+  // Check which hosts currently have a nested guest OR are being hovered by a nestable dish
+  const translucentHostIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of placements) {
+      if (p.hostItemId) ids.add(p.hostItemId);
+    }
+    if (isOverhead && validAnchors.some((a) => a.hostItemId)) {
+      for (const a of validAnchors) {
+        if (a.hostItemId) ids.add(a.hostItemId);
+      }
+    }
+    return ids;
+  }, [placements, isOverhead, validAnchors]);
+
+  const projectEventToFloor = (e: ThreeEvent<PointerEvent | MouseEvent>, fy: number) => {
+    const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -fy);
+    const hit = new THREE.Vector3();
+    if (!e.ray.intersectPlane(floorPlane, hit)) return worldToCell(e.point.x, e.point.z - RACK_PULL_OUT_Z);
+    return worldToCell(hit.x, hit.z - RACK_PULL_OUT_Z);
+  };
+
+  const handleRackPointerMove = (rackId: RackId, e: ThreeEvent<PointerEvent>) => {
+    if (!isOverhead || rackId !== activeRack || draggingItemId) return;
+    e.stopPropagation();
+    onHoverCell(projectEventToFloor(e, rackFloorY(rackId)));
+  };
+
+  const handleRackClick = (rackId: RackId, e: ThreeEvent<MouseEvent>) => {
+    if (!isOverhead || rackId !== activeRack) return;
+    e.stopPropagation();
+    const cell = projectEventToFloor(e, rackFloorY(rackId));
+    onTapCell(cell.x, cell.z);
+  };
+
+  const renderRackInteractiveLayer = (rackId: RackId) => {
+    if (!isOverhead || rackId !== activeRack) return null;
+    const padY = 0.22;
+
+    const blockedFp =
+      blockedFeedback && blockedFeedback.rack === rackId
+        ? (() => {
+            const bi = itemMap.get(blockedFeedback.itemId);
+            return bi ? { item: bi, fp: getFootprint(bi.archetype, blockedFeedback.orientationId) } : null;
+          })()
+        : null;
+
+    return (
+      <group>
+        {/* Invisible raycast capture plane covering the 52x48cm rack while placing a dish */}
+        {selectedItem && (
+        <mesh
+          position={[0, 16, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          onPointerMove={(e) => handleRackPointerMove(rackId, e)}
+          onPointerOut={() => {
+            if (!draggingItemId) onHoverCell(null);
+          }}
+          onClick={(e) => handleRackClick(rackId, e)}
+        >
+          <planeGeometry args={[GRID_COLS * UNIT_CM, GRID_ROWS * UNIT_CM]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        )}
+
+        {/* Glowing green valid slots */}
+        {highlightedCells.green.map((k) => {
+          const [cx, cz] = k.split(",").map(Number);
+          return (
+            <CellPad
+              key={`g-${k}`}
+              x={cellCenterX(cx)}
+              z={cellCenterZ(cz)}
+              y={padY}
+              color="#52d669"
+              opacity={0.42}
+            />
+          );
+        })}
+
+        {/* Gold crevice lane slots */}
+        {highlightedCells.gold.map((k) => {
+          const [cx, cz] = k.split(",").map(Number);
+          return (
+            <CellPad
+              key={`c-${k}`}
+              x={cellCenterX(cx)}
+              z={cellCenterZ(cz)}
+              y={padY + 0.03}
+              color="#f6b93b"
+              opacity={0.62}
+            />
+          );
+        })}
+
+        {/* Purple nesting cavity slots */}
+        {highlightedCells.purple.map((k) => {
+          const [cx, cz] = k.split(",").map(Number);
+          return (
+            <CellPad
+              key={`p-${k}`}
+              x={cellCenterX(cx)}
+              z={cellCenterZ(cz)}
+              y={padY + 0.06}
+              color="#9b6bff"
+              opacity={0.68}
+            />
+          );
+        })}
+
+        {/* Live hover / drag footprint outline & 3D ghost dish */}
+        {ghostPreview && selectedItem && (
+          <group>
+            {ghostPreview.fp.cells.map((c, idx) => {
+              const wx = ghostPreview.x + c.dx;
+              const wz = ghostPreview.z + c.dz;
+              if (wx < 0 || wx >= GRID_COLS || wz < 0 || wz >= GRID_ROWS) return null;
+              const color =
+                ghostPreview.kind === "invalid"
+                  ? "#ef4444"
+                  : ghostPreview.kind === "nest"
+                    ? "#a57bff"
+                    : ghostPreview.kind === "crevice"
+                      ? "#f6b93b"
+                      : "#38bdf8";
+              return (
+                <CellPad
+                  key={`gh-${idx}`}
+                  x={cellCenterX(wx)}
+                  z={cellCenterZ(wz)}
+                  y={padY + 0.12}
+                  color={color}
+                  opacity={0.78}
+                />
+              );
+            })}
+            <GridDishMesh
+              item={selectedItem}
+              footprint={ghostPreview.fp}
+              position={[cellCenterX(ghostPreview.x), 0.2, cellCenterZ(ghostPreview.z)]}
+              ghost={ghostPreview.kind}
+            />
+          </group>
+        )}
+
+        {/* Blocked drop red flash + wobble */}
+        {blockedFeedback && blockedFp && (
+          <group key={blockedFeedback.ts}>
+            {blockedFp.fp.cells.map((c, idx) => {
+              const wx = blockedFeedback.x + c.dx;
+              const wz = blockedFeedback.z + c.dz;
+              if (wx < 0 || wx >= GRID_COLS || wz < 0 || wz >= GRID_ROWS) return null;
+              return (
+                <CellPad
+                  key={`blk-${idx}`}
+                  x={cellCenterX(wx)}
+                  z={cellCenterZ(wz)}
+                  y={padY + 0.16}
+                  color="#ef4444"
+                  opacity={0.82}
+                />
+              );
+            })}
+            <GridDishMesh
+              item={blockedFp.item}
+              footprint={blockedFp.fp}
+              position={[cellCenterX(blockedFeedback.x), 0.2, cellCenterZ(blockedFeedback.z)]}
+              ghost="invalid"
+              wobble
+            />
+            {/* Ghosted spray arm above bottom rack when spray arm is blocked (§14) */}
+            {blockedFeedback.code === "SPRAY_ARM_BLOCKED" && rackId === "bottom" && (
+              <mesh position={[0, 26.5, 0]} rotation={[0, 0.55, 0]}>
+                <boxGeometry args={[42, 1.4, 3.6]} />
+                <meshStandardMaterial color="#8ba3b3" transparent opacity={0.55} />
+              </mesh>
+            )}
+          </group>
+        )}
+      </group>
+    );
+  };
+
+  const renderPlacedDishes = (rackId: RackId) =>
+    placements
+      .filter((p) => p.rack === rackId)
+      .map((p) => {
+        const item = itemMap.get(p.itemId);
+        if (!item) return null;
+        const fp = getFootprint(item.archetype, p.orientationId);
+        return (
+          <GridDishMesh
+            key={p.itemId}
+            item={item}
+            footprint={fp}
+            position={[cellCenterX(p.x), 0.05, cellCenterZ(p.z)]}
+            translucentHost={translucentHostIds.has(p.itemId)}
+            onClick={isOverhead && rackId === activeRack ? () => onPickupItem(p.itemId) : undefined}
+          />
+        );
+      });
+
+  return (
+    <>
+      <color attach="background" args={[isOverhead ? "#1b8781" : "#22a69e"]} />
+      <ambientLight intensity={0.78} />
+      <directionalLight
+        position={[32, 95, 58]}
+        intensity={1.15}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-65}
+        shadow-camera-right={65}
+        shadow-camera-top={65}
+        shadow-camera-bottom={-65}
+      />
+      <directionalLight position={[-40, 50, 30]} intensity={0.35} color="#d9fbff" />
+
+      {/* Cabinet visible in front / start / washing / score views */}
+      {!isOverhead && <DishwasherCabinet doorClosed={doorClosed} />}
+
+      {/* Top Rack (y = 36 cm) — carries the middle spray arm mounted underneath (§14) */}
+      <group ref={topRackRef} position={[0, TOP_FLOOR_Y, topTargetZ]}>
+        <WireRack
+          spec={racks.top}
+          withSprayArmUnder={!isOverhead}
+          spinningSprayArm={isWashing}
+        >
+          {renderPlacedDishes("top")}
+          {renderRackInteractiveLayer("top")}
+        </WireRack>
+      </group>
+
+      {/* Bottom Rack (y = 3.2 cm) */}
+      <group ref={bottomRackRef} position={[0, BOTTOM_FLOOR_Y, bottomTargetZ]}>
+        <WireRack spec={racks.bottom} showFoldedBackRight>
+          {renderPlacedDishes("bottom")}
+          {renderRackInteractiveLayer("bottom")}
+        </WireRack>
+      </group>
+    </>
+  );
+}
+
+export function GridDishwasherScene(props: GridDishwasherSceneProps) {
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        touchAction: "none",
+        zIndex: 0,
+      }}
+    >
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ fov: 40, near: 1, far: 450, position: [0, 44, 118] }}
+        gl={{ antialias: true, powerPreference: "high-performance" }}
+      >
+        <SceneContent {...props} />
+      </Canvas>
+    </div>
+  );
+}

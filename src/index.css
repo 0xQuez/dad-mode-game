@@ -1,27 +1,275 @@
 :root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #f1f5f9;
-  background: #0f172a;
-  -webkit-font-smoothing: antialiased;
+  --font-display: "Baloo 2", system-ui, -apple-system, sans-serif;
+  --teal-bg: #1f9d95;
+  --teal-dark: #157a74;
+  --teal-deep: #0f5c58;
+  --teal-sheet: #1b8781;
+  --tile-bg: #c9f5f2;
+  --tile-line: #a7e8e3;
+  --gold: #f6b93b;
+  --gold-lip: #c98617;
+  --gold-text: #4a2b05;
+  --green: #58c459;
+  --green-lip: #369338;
+  --coral: #ef584a;
+  --coral-lip: #bd3428;
+  --purple: #8f5cf6;
+  --purple-lip: #6435c9;
+  --ink: #17343a;
+  --muted: #527379;
+  --white-lip: #cfdce0;
 }
-* { box-sizing: border-box; }
-html, body, #root {
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0f172a;
+  overscroll-behavior: none;
+  font-family: var(--font-display);
+  background: var(--teal-bg);
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  font-family: var(--font-display);
+  border: none;
+  cursor: pointer;
   touch-action: manipulation;
 }
-button {
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  border: none;
-  background: transparent;
+
+button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
 }
-button:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
+
+.kitchen-tiles {
+  background-color: var(--tile-bg);
+  background-image:
+    linear-gradient(to right, var(--tile-line) 2px, transparent 2px),
+    linear-gradient(to bottom, var(--tile-line) 2px, transparent 2px);
+  background-size: 46px 46px;
+}
+
+/* Chunky Nintendo / Candy Crush 3D extruded buttons */
+.btn-3d {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 800;
+  border-radius: 999px;
+  transition: transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 110ms ease;
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: translateY(3px);
+}
+
+.btn-gold {
+  background: linear-gradient(180deg, #ffcf5c 0%, var(--gold) 100%);
+  color: var(--gold-text);
+  box-shadow: 0 5px 0 var(--gold-lip), 0 8px 18px rgba(15, 58, 56, 0.25);
+}
+
+.btn-gold:active:not(:disabled) {
+  box-shadow: 0 2px 0 var(--gold-lip), 0 4px 10px rgba(15, 58, 56, 0.2);
+}
+
+.btn-green {
+  background: linear-gradient(180deg, #74da75 0%, var(--green) 100%);
+  color: #ffffff;
+  box-shadow: 0 5px 0 var(--green-lip), 0 8px 18px rgba(15, 58, 56, 0.25);
+}
+
+.btn-green:active:not(:disabled) {
+  box-shadow: 0 2px 0 var(--green-lip), 0 4px 10px rgba(15, 58, 56, 0.2);
+}
+
+.btn-coral {
+  background: linear-gradient(180deg, #ff7669 0%, var(--coral) 100%);
+  color: #ffffff;
+  box-shadow: 0 5px 0 var(--coral-lip), 0 8px 18px rgba(15, 58, 56, 0.25);
+}
+
+.btn-coral:active:not(:disabled) {
+  box-shadow: 0 2px 0 var(--coral-lip), 0 4px 10px rgba(15, 58, 56, 0.2);
+}
+
+.btn-white {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f7f8 100%);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--white-lip), 0 6px 14px rgba(15, 58, 56, 0.18);
+}
+
+.btn-white:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--white-lip), 0 3px 8px rgba(15, 58, 56, 0.16);
+}
+
+.hud-pill {
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 999px;
+  box-shadow: 0 3px 0 rgba(190, 212, 216, 0.95), 0 6px 16px rgba(15, 58, 56, 0.16);
+}
+
+.icon-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffffff 0%, #edf5f6 100%);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 0 var(--white-lip), 0 6px 14px rgba(15, 58, 56, 0.18);
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.icon-circle:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--white-lip);
+}
+
+.icon-circle:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+/* DAD MODE title styling — clean A, zero decoration */
+.dad-word {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  -webkit-text-stroke: 4px #d79217;
+  paint-order: stroke fill;
+  text-shadow: 0 6px 0 #b8730a, 0 10px 20px rgba(15, 58, 56, 0.25);
+}
+
+.mode-badge {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 4px 30px 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #27aba3 0%, #17867f 100%);
+  color: #ffffff;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 5px 0 #0e5f5a, 0 10px 20px rgba(15, 58, 56, 0.24);
+  transform: rotate(-1.5deg);
+}
+
+@keyframes wobble {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  20% { transform: translateX(-8px) rotate(-2deg); }
+  45% { transform: translateX(7px) rotate(2deg); }
+  70% { transform: translateX(-4px) rotate(-1deg); }
+  88% { transform: translateX(3px) rotate(1deg); }
+}
+
+@keyframes popIn {
+  0% { transform: scale(0.75); opacity: 0; }
+  65% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes floatBubble {
+  0% { transform: translateY(0) scale(0.95); opacity: 0.65; }
+  50% { transform: translateY(-10px) scale(1.04); opacity: 0.9; }
+  100% { transform: translateY(0) scale(0.95); opacity: 0.65; }
+}
+
+@keyframes pulseRing {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(246, 185, 59, 0.55); }
+  50% { box-shadow: 0 0 0 8px rgba(246, 185, 59, 0); }
+}
+
+@keyframes transitionWave {
+  0% { transform: translateY(100%) scaleY(1.1); }
+  42% { transform: translateY(0%) scaleY(1); }
+  58% { transform: translateY(0%) scaleY(1); }
+  100% { transform: translateY(-105%) scaleY(1.05); }
+}
+
+.anim-wobble {
+  animation: wobble 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.anim-pop {
+  animation: popIn 260ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+.anim-bubble {
+  animation: floatBubble 3.2s ease-in-out infinite;
+}
+
+.anim-pulse-gold {
+  animation: pulseRing 1.8s ease-in-out infinite;
+}
+
+.reason-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f36355 0%, #dd3d31 100%);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 4px 0 #a1251b, 0 8px 18px rgba(130, 20, 15, 0.32);
+  white-space: nowrap;
+}
+
+.bonus-pill-gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px 5px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffcf5c 0%, #f1ab23 100%);
+  color: var(--gold-text);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #ba780e, 0 6px 14px rgba(15, 58, 56, 0.25);
+  white-space: nowrap;
+}
+
+.bonus-pill-purple {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px 5px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #a374ff 0%, #7d47eb 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #5528b5, 0 6px 14px rgba(45, 16, 110, 0.3);
+  white-space: nowrap;
+}
+
+/* Custom thin scrollbars inside modals */
+.scroll-clean {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.scroll-clean::-webkit-scrollbar {
+  width: 5px;
+}
+.scroll-clean::-webkit-scrollbar-thumb {
+  background: rgba(23, 52, 58, 0.2);
+  border-radius: 999px;
 }
