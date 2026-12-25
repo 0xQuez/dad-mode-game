@@ -1,3 +1,4 @@
+import { getFootprint } from "../footprints.ts";
 import { describe, expect, it } from "vitest";
 import { buildRacksForLevel } from "../rackGrid.ts";
 import { validatePlacement, validAnchorsFor } from "../validate.ts";
@@ -59,7 +60,7 @@ describe("grid constraint checks", () => {
     expect(validatePlacement(plate, "upright_NS", racks.top, 6, 2, [], map).ok).toBe(true);
     // Upright EW plate fits cleanly inside the 4-col bay (cols 2..5) between x=1 and x=5
     expect(validatePlacement(plate, "upright_EW", racks.top, 2, 2, [], map).ok).toBe(true);
-    // Front-facing upright_EW plate slots into the tine gaps ACROSS the center prong lines (x=5 & x=6) and side line (x=1)
+    // Front-facing 5-unit upright_EW plate at x=4 spans cols 4..8 -> exact center is col 6 (middle of 13-col rack, between x=5 & x=6)
     expect(validatePlacement(plate, "upright_EW", racks.top, 4, 2, [], map).ok).toBe(true);
     expect(validatePlacement(plate, "upright_EW", racks.top, 0, 2, [], map).ok).toBe(true);
 
@@ -132,5 +133,27 @@ describe("grid constraint checks", () => {
     ];
     map.set("f2", item("f2", "silverware"));
     expect(validAnchorsFor(fork, "uprightBasket", racks.bottom, placed, map)).toHaveLength(19);
+  });
+
+  it("centers 5-unit front-facing plates symmetrically on col 6 (middle of the 13-col rack, between center prong lines)", () => {
+    const racks = buildRacksForLevel([]);
+    const sp = item("s1", "smallPlate");
+    const dp = item("d1", "dinnerPlate");
+    const map = new Map([[sp.id, sp], [dp.id, dp]]);
+
+    // Small plate (5 units wide) at x=4 spans cols 4,5,6,7,8 -> exact midpoint is col 6
+    const spFp = getFootprint("smallPlate", "upright_EW");
+    const spCols = spFp.cells.map((c) => 4 + c.dx);
+    expect(spCols).toEqual([4, 5, 6, 7, 8]);
+    expect((Math.min(...spCols) + Math.max(...spCols)) / 2).toBe(6);
+    expect(validatePlacement(sp, "upright_EW", racks.top, 4, 1, [], map).ok).toBe(true);
+    expect(validatePlacement(sp, "upright_EW", racks.bottom, 4, 1, [], map).ok).toBe(true);
+
+    // Dinner plate (already 5 units wide) at x=4 also centers on col 6 on bottom rack
+    const dpFp = getFootprint("dinnerPlate", "upright_EW");
+    const dpCols = dpFp.cells.map((c) => 4 + c.dx);
+    expect(dpCols).toEqual([4, 5, 6, 7, 8]);
+    expect((Math.min(...dpCols) + Math.max(...dpCols)) / 2).toBe(6);
+    expect(validatePlacement(dp, "upright_EW", racks.bottom, 4, 1, [], map).ok).toBe(true);
   });
 });

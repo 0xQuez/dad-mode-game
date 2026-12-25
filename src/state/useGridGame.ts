@@ -280,13 +280,17 @@ export function pickTapPlaceAnchor(
     if (anchors.length === 0) continue;
     const plain = anchors.filter((a) => !a.hostItemId && !a.nestedGuestIds?.length);
     if (isPlate && plain.length > 0) {
+      const fp = getFootprint(item.archetype, orientId);
+      const minDx = Math.min(...fp.cells.map((c) => c.dx));
+      const maxDx = Math.max(...fp.cells.map((c) => c.dx));
+      const centerOffsetX = (minDx + maxDx + 1) / 2;
       const ranked = [...plain].sort((a, b) => {
         const sa = prongSupportScore(item.archetype, orientId, a.x, a.z, rack);
         const sb = prongSupportScore(item.archetype, orientId, b.x, b.z, rack);
         if (sa !== sb) return sb - sa;
         if (a.z !== b.z) return a.z - b.z;
-        const da = Math.abs(a.x + 1.5 - rack.cols / 2);
-        const db = Math.abs(b.x + 1.5 - rack.cols / 2);
+        const da = Math.abs(a.x + centerOffsetX - rack.cols / 2);
+        const db = Math.abs(b.x + centerOffsetX - rack.cols / 2);
         if (Math.abs(da - db) > 0.01) return da - db;
         return a.x - b.x;
       });

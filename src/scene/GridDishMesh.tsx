@@ -226,10 +226,10 @@ export function GridDishMesh({
     // 3. Small Plate or Dinner Plate (upright_EW or upright_NS) — §15: 10 deg lean, centered in prong lane
     if (arch === "smallPlate" || arch === "dinnerPlate") {
       const isDinner = arch === "dinnerPlate";
-      const radius = isDinner ? 9.6 : 7.0;
+      const radius = isDinner ? 9.6 : 9.0;
       const thickness = 0.85;
       const isNS = orient.endsWith("NS");
-      const leanRad = THREE.MathUtils.degToRad(10);
+      const leanRad = THREE.MathUtils.degToRad(7);
       return (
         <group
           position={[bounds.centerX, radius * Math.cos(leanRad) + 0.35, bounds.centerZ]}

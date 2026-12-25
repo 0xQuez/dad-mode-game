@@ -9,7 +9,7 @@ const dish = (
 
 /**
  * Grid-engine levels.
- * Level 1 (Sunday Basics) is active and verified with an exact optimality proof (A* = 39 units).
+ * Level 1 (Sunday Basics) is active and verified with an exact optimality proof (A* = 42 units).
  * Levels 2–5 are marked comingSoon per the phased rollout plan.
  */
 export const GRID_LEVELS: readonly LevelGridConfig[] = [

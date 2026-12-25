@@ -139,22 +139,22 @@ describe("pickTapPlaceAnchor (tap-to-place hop out)", () => {
     const s2 = itemMap.get("s2")!;
     const s3 = itemMap.get("s3")!;
 
-    // Tap-place 3 small plates -> all 3 face front (upright_EW) straddling the 2 center prong lines (x=5 & x=6) in a row (z=1,2,3)
+    // Tap-place 3 small plates (5 units wide) -> all 3 face front (upright_EW) centered on col 6 (x=4 -> cols 4..8) in a row (z=1,2,3)
     const p1 = pickTapPlaceAnchor(s1, "upright_EW", racks.top, [], itemMap);
     expect(p1).not.toBeNull();
     expect(p1!.orientationId).toBe("upright_EW");
-    expect(p1!.anchor.x).toBe(5); // cols 5..8, straddling both x=5 and x=6
+    expect(p1!.anchor.x).toBe(4); // cols 4..8, exact center col 6 between x=5 and x=6
     expect(p1!.anchor.z).toBe(1);
     expect(isProngSupportedPlacement("smallPlate", p1!.orientationId, p1!.anchor.x, p1!.anchor.z, racks.top)).toBe(true);
 
     const committed1 = [{ itemId: s1.id, rack: "top" as const, x: p1!.anchor.x, z: p1!.anchor.z, orientationId: p1!.orientationId }];
     const p2 = pickTapPlaceAnchor(s2, "upright_EW", racks.top, committed1, itemMap);
-    expect(p2!.anchor.x).toBe(5);
+    expect(p2!.anchor.x).toBe(4);
     expect(p2!.anchor.z).toBe(2);
 
     const committed2 = [...committed1, { itemId: s2.id, rack: "top" as const, x: p2!.anchor.x, z: p2!.anchor.z, orientationId: p2!.orientationId }];
     const p3 = pickTapPlaceAnchor(s3, "upright_EW", racks.top, committed2, itemMap);
-    expect(p3!.anchor.x).toBe(5);
+    expect(p3!.anchor.x).toBe(4);
     expect(p3!.anchor.z).toBe(3);
 
     // Sideways upright_NS along the center lane (col 6) is still allowed and prong-supported
