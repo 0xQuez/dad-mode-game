@@ -967,6 +967,14 @@ function SceneContent(props: GridDishwasherSceneProps) {
       if (fp.prongMode !== "hollow") continue;
       const cells = fp.cells.filter((c) => c.yMinCm < 5.2).map((c) => ({ x: p.x + c.dx, z: p.z + c.dz }));
       const set = new Set(cells.map((c) => `${c.x},${c.z}`));
+      const minX = Math.min(...cells.map((c) => c.x));
+      const maxX = Math.max(...cells.map((c) => c.x));
+      const minZ = Math.min(...cells.map((c) => c.z));
+      const maxZ = Math.max(...cells.map((c) => c.z));
+      const cx = (cellCenterX(minX) + cellCenterX(maxX)) / 2;
+      const cz = (cellCenterZ(minZ) + cellCenterZ(maxZ)) / 2;
+      const rx = ((maxX - minX + 1) * UNIT_CM) / 2;
+      const rz = ((maxZ - minZ + 1) * UNIT_CM) / 2;
       for (const c of cells) {
         for (const [ix, iz] of [
           [c.x, c.z],
@@ -979,9 +987,10 @@ function SceneContent(props: GridDishwasherSceneProps) {
           if (set.has(`${ix + 1},${iz}`)) adj++;
           if (set.has(`${ix},${iz + 1}`)) adj++;
           if (set.has(`${ix + 1},${iz + 1}`)) adj++;
-          if (adj >= 2) {
-            const px = cellCenterX(ix) + UNIT_CM / 2;
-            const pz = cellCenterZ(iz) + UNIT_CM / 2;
+          const px = cellCenterX(ix) + UNIT_CM / 2;
+          const pz = cellCenterZ(iz) + UNIT_CM / 2;
+          const normDistSq = ((px - cx) / rx) ** 2 + ((pz - cz) / rz) ** 2;
+          if (adj >= 2 || normDistSq <= 1.15) {
             out[p.rack].add(`${px.toFixed(1)},${pz.toFixed(1)}`);
           }
         }
