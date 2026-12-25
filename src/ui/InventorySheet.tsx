@@ -675,7 +675,7 @@ export function PinnedDishTray({
                       cursor: "grab",
                       touchAction: "none",
                       userSelect: "none",
-                      opacity: isBeingDragged ? 0.45 : group.wrongRack ? 0.56 : 1,
+                      opacity: isBeingDragged && group.count <= 1 ? 0.45 : group.wrongRack ? 0.56 : 1,
                       transform: isSelected ? "translateY(-2px)" : "none",
                       transition: "transform 100ms ease, opacity 120ms ease, border-color 100ms ease, background 100ms ease",
                     }}

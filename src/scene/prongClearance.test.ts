@@ -49,6 +49,10 @@ describe("§15 placement & prong clearance verification", () => {
             const edgeZ = (edge.z + 1 - 6) * UNIT_CM;
             expect(Math.abs(centerZ - edgeZ)).toBeGreaterThan(halfSpan + PRONG_RADIUS_CM);
           }
+          if (edge.axis === "x" && p.orientationId === "upright_NS") {
+            const edgeX = (edge.x + 1 - 6.5) * UNIT_CM;
+            expect(Math.abs(centerX - edgeX)).toBeGreaterThan(halfSpan + PRONG_RADIUS_CM);
+          }
         }
       }
 
