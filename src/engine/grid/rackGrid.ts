@@ -40,44 +40,67 @@ function makeCellKinds(rack: RackId): CellKind[][] {
       grid[z][11] = "basket";
       grid[z][12] = "basket";
     }
-    // Front-right plate-tine slots (cols 6..10, rows 7..10)
-    for (let z = 7; z <= 10; z++) {
-      for (let x = 6; x <= 10; x++) grid[z][x] = "tineSlot";
+    // Proper grid of plate-tine slots across all non-basket columns (cols 0..10, rows 1..10)
+    for (let z = 1; z <= 10; z++) {
+      for (let x = 0; x <= 10; x++) grid[z][x] = "tineSlot";
     }
   } else {
-    // Top rack left plate-tine slots (cols 1..4, rows 2..6)
-    for (let z = 2; z <= 6; z++) {
-      for (let x = 1; x <= 4; x++) grid[z][x] = "tineSlot";
+    // Top rack center lane between the two parallel center prong lines (col 6, rows 1..10)
+    for (let z = 1; z <= 10; z++) {
+      grid[z][6] = "tineSlot";
     }
   }
   return grid;
 }
 
+/**
+ * Traditional dishwasher prong layout (data model remains open to per-level folded/adjustable banks):
+ * - Top rack (13 cols × 4 cm = 52 cm): 4 single front-to-back lines (axis: "x", rows 1..10):
+ *   • x = 1  ("top-left-line"):         border col 1|2, 8 cm (~3.15 in) from left edge
+ *   • x = 5  ("top-center-left-line"):  border col 5|6, 2 cm left of rack center
+ *   • x = 6  ("top-center-right-line"): border col 6|7, 2 cm right of rack center
+ *   • x = 10 ("top-right-line"):        border col 10|11, 8 cm (~3.15 in) from right edge
+ * - Bottom rack: full grid of z-border prongs across every non-basket column (cols 0..10, rows 1..10),
+ *   organized into 4 foldable quadrant banks (leaving cols 11..12, rows 1..10 for the silverware basket).
+ */
 function makeAllProngEdges(rack: RackId): ProngEdge[] {
   const edges: ProngEdge[] = [];
   if (rack === "bottom") {
-    // Back-right plate-tine bank (foldable per level, e.g. folded in Level 1)
+    // Back-left tine bank (cols 0..5, rows 1..4)
+    for (const z of [1, 2, 3, 4]) {
+      for (const x of [0, 1, 2, 3, 4, 5]) {
+        edges.push({ rack, x, z, axis: "z", heightCm: PRONG_HEIGHT_CM, bankId: "bottom-back-left" });
+      }
+    }
+    // Front-left tine bank (cols 0..5, rows 6..10)
+    for (const z of [6, 7, 8, 9, 10]) {
+      for (const x of [0, 1, 2, 3, 4, 5]) {
+        edges.push({ rack, x, z, axis: "z", heightCm: PRONG_HEIGHT_CM, bankId: "bottom-front-left" });
+      }
+    }
+    // Back-right tine bank (cols 6..10, rows 1..4 — foldable per level, folded in Level 1 for saucepan bay)
     for (const z of [1, 2, 3, 4]) {
       for (const x of [6, 7, 8, 9, 10]) {
         edges.push({ rack, x, z, axis: "z", heightCm: PRONG_HEIGHT_CM, bankId: "bottom-back-right" });
       }
     }
-    // Front-right plate-tine bank (5-unit wide slots for upright dinner plates)
+    // Front-right tine bank (cols 6..10, rows 6..10)
     for (const z of [6, 7, 8, 9, 10]) {
       for (const x of [6, 7, 8, 9, 10]) {
         edges.push({ rack, x, z, axis: "z", heightCm: PRONG_HEIGHT_CM, bankId: "bottom-front-right" });
       }
     }
   } else {
-    // Top rack left plate-tine bank (4-unit wide EW slots at rows 2..6)
-    for (const z of [1, 2, 3, 4, 5, 6]) {
-      for (const x of [1, 2, 3, 4]) {
-        edges.push({ rack, x, z, axis: "z", heightCm: PRONG_HEIGHT_CM, bankId: "top-left-plates" });
+    const topLines: ReadonlyArray<{ x: number; bankId: string }> = [
+      { x: 1, bankId: "top-left-line" },
+      { x: 5, bankId: "top-center-left-line" },
+      { x: 6, bankId: "top-center-right-line" },
+      { x: 10, bankId: "top-right-line" },
+    ];
+    for (const line of topLines) {
+      for (let z = 1; z <= 10; z++) {
+        edges.push({ rack, x: line.x, z, axis: "x", heightCm: PRONG_HEIGHT_CM, bankId: line.bankId });
       }
-    }
-    // Top rack center-right vertical rail separating plate/crevice zone (cols 1..5) from cup bay (cols 6..12)
-    for (let z = 1; z <= 6; z++) {
-      edges.push({ rack, x: 5, z, axis: "x", heightCm: PRONG_HEIGHT_CM, bankId: "top-center-rail" });
     }
   }
   return edges;

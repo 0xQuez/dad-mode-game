@@ -31,10 +31,10 @@ describe("grid nesting model (hollow & topPerch only, no flat stacking)", () => 
       [bowl.id, bowl],
     ]);
     const existing: GridPlacement[] = [
-      { itemId: "pot", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown_S" },
+      { itemId: "pot", rack: "bottom", x: 8, z: 2, orientationId: "upsideDown_S" },
     ];
 
-    const res = validatePlacement(bowl, "upsideDown", racks.bottom, 3, 4, existing, map);
+    const res = validatePlacement(bowl, "upsideDown", racks.bottom, 8, 2, existing, map);
     expect(res).toEqual({ ok: true, hostItemId: "pot" });
   });
 
@@ -49,13 +49,13 @@ describe("grid nesting model (hollow & topPerch only, no flat stacking)", () => 
       [spat.id, spat],
     ]);
     const existing: GridPlacement[] = [
-      { itemId: "pot", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown_S" },
-      { itemId: "bowl", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown", hostItemId: "pot" },
+      { itemId: "pot", rack: "bottom", x: 8, z: 2, orientationId: "upsideDown_S" },
+      { itemId: "bowl", rack: "bottom", x: 8, z: 2, orientationId: "upsideDown", hostItemId: "pot" },
     ];
 
     // Any 1x3 placement inside the 3x3 cavity (x=2..4, z=3..5) must collide with bowl's '+' cross
-    for (let z = 3; z <= 5; z++) {
-      for (let x = 2; x <= 4; x++) {
+    for (let z = 1; z <= 3; z++) {
+      for (let x = 7; x <= 9; x++) {
         for (const orient of ["flatCrevice_NS", "flatCrevice_EW"]) {
           const res = validatePlacement(spat, orient, racks.bottom, x, z, existing, map);
           expect(res.ok).toBe(false);
@@ -88,9 +88,9 @@ describe("grid nesting model (hollow & topPerch only, no flat stacking)", () => 
       [b2.id, b2],
     ]);
     const existing: GridPlacement[] = [
-      { itemId: "b1", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown" },
+      { itemId: "b1", rack: "bottom", x: 8, z: 2, orientationId: "upsideDown" },
     ];
-    const res = validatePlacement(b2, "upsideDown", racks.bottom, 3, 4, existing, map);
+    const res = validatePlacement(b2, "upsideDown", racks.bottom, 8, 2, existing, map);
     expect(res).toEqual({ ok: false, code: "OVERLAP", reason: "Overlaps another dish" });
   });
 
@@ -104,16 +104,16 @@ describe("grid nesting model (hollow & topPerch only, no flat stacking)", () => 
     ]);
     // Bowl placed FIRST on the bottom rack
     const existing: GridPlacement[] = [
-      { itemId: "bowl", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown" },
+      { itemId: "bowl", rack: "bottom", x: 8, z: 2, orientationId: "upsideDown" },
     ];
 
     // Saucepan dropped OVER the placed bowl -> valid nest adopting bowl as guest!
-    const res = validatePlacement(pot, "upsideDown_S", racks.bottom, 3, 4, existing, map);
+    const res = validatePlacement(pot, "upsideDown_S", racks.bottom, 8, 2, existing, map);
     expect(res).toEqual({ ok: true, nestedGuestIds: ["bowl"] });
 
     // validAnchorsFor advertises the nest anchor so the UI lights up lilac/purple
     const anchors = validAnchorsFor(pot, "upsideDown_S", racks.bottom, existing, map);
-    const nestAnchor = anchors.find((a) => a.x === 3 && a.z === 4);
+    const nestAnchor = anchors.find((a) => a.x === 8 && a.z === 2);
     expect(nestAnchor?.nestedGuestIds).toEqual(["bowl"]);
   });
 
@@ -128,11 +128,11 @@ describe("grid nesting model (hollow & topPerch only, no flat stacking)", () => 
       [spat.id, spat],
     ]);
     const existing: GridPlacement[] = [
-      { itemId: "bowl", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown" },
+      { itemId: "bowl", rack: "bottom", x: 8, z: 2, orientationId: "upsideDown" },
       // Spatula overlaps the saucepan rim outside its 3x3 cavity
-      { itemId: "spat", rack: "bottom", x: 5, z: 3, orientationId: "flatCrevice_NS" },
+      { itemId: "spat", rack: "bottom", x: 10, z: 1, orientationId: "flatCrevice_NS" },
     ];
-    const res = validatePlacement(pot, "upsideDown_S", racks.bottom, 3, 4, existing, map);
+    const res = validatePlacement(pot, "upsideDown_S", racks.bottom, 8, 2, existing, map);
     expect(res).toEqual({ ok: false, code: "OVERLAP", reason: "Overlaps another dish" });
   });
 });

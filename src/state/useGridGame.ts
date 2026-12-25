@@ -157,6 +157,40 @@ export function resolveTapAnchor(
   return covering[0].anchor;
 }
 
+export interface AutoPlacePick {
+  readonly orientationId: string;
+  readonly anchor: ValidAnchor;
+}
+
+/**
+ * Deterministic tap-to-place ("hop out") picker:
+ * Scans allowed orientations (preferring the dish's normal/current orientation first) and picks
+ * the first valid spot in row-major (z asc, x asc) order. Prefers a plain free spot over nesting
+ * so the dish hops out visibly onto the rack where the player can press-and-drag it anywhere.
+ */
+export function pickTapPlaceAnchor(
+  item: DishItem,
+  preferredOrientationId: string,
+  rack: RackGridSpec,
+  placements: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+): AutoPlacePick | null {
+  const allOrients = FOOTPRINTS[item.archetype].map((f) => f.orientationId);
+  const ordered = [
+    preferredOrientationId,
+    ...allOrients.filter((id) => id !== preferredOrientationId),
+  ];
+
+  for (const orientId of ordered) {
+    const anchors = validAnchorsFor(item, orientId, rack, placements, itemMap);
+    if (anchors.length === 0) continue;
+    const sorted = [...anchors].sort((a, b) => (a.z !== b.z ? a.z - b.z : a.x - b.x));
+    const plain = sorted.find((a) => !a.hostItemId && !a.nestedGuestIds?.length);
+    return { orientationId: orientId, anchor: plain ?? sorted[0] };
+  }
+  return null;
+}
+
 /** Cycle to the next allowed orientation for an archetype. */
 export function nextOrientationId(archetype: DishItem["archetype"], currentId: string): string {
   const list = FOOTPRINTS[archetype];
@@ -309,6 +343,7 @@ export interface GridGameState {
   finishDragToTray: () => void;
   finishDragOffRack: () => void;
   tryPlaceAtCell: (x: number, z: number, overrideItemId?: string) => boolean;
+  tapPlaceFromTray: (itemId: string) => boolean;
   pickupPlacedItem: (itemId: string) => void;
   undo: () => void;
   resetLevel: () => void;
@@ -642,6 +677,86 @@ export function useGridGame(): GridGameState {
     ],
   );
 
+  const tapPlaceFromTray = useCallback(
+    (itemId: string): boolean => {
+      if (placedIds.has(itemId)) return false;
+      const item = itemMap.get(itemId);
+      if (!item) return false;
+
+      const preferredOrient = orientations[item.id] ?? defaultOrientationId(item.archetype);
+      const rack = racks[activeRack];
+      const pick = pickTapPlaceAnchor(item, preferredOrient, rack, placements, itemMap);
+
+      if (pick) {
+        const nextPlacement: GridPlacement = {
+          itemId: item.id,
+          rack: activeRack,
+          x: pick.anchor.x,
+          z: pick.anchor.z,
+          orientationId: pick.orientationId,
+          ...(pick.anchor.hostItemId ? { hostItemId: pick.anchor.hostItemId } : {}),
+        };
+        const adoptedSet = pick.anchor.nestedGuestIds?.length
+          ? new Set(pick.anchor.nestedGuestIds)
+          : null;
+        const basePlacements = adoptedSet
+          ? placements.map((p) => (adoptedSet.has(p.itemId) ? { ...p, hostItemId: item.id } : p))
+          : placements;
+        const nextPlacements = [...basePlacements, nextPlacement];
+
+        if (pick.orientationId !== preferredOrient) {
+          setOrientations((prev) => ({ ...prev, [item.id]: pick.orientationId }));
+        }
+        setUndoStack((prev) => [...prev, placements]);
+        setPlacements(nextPlacements);
+        setSelectedItemId(null);
+        setBlockedFeedback(null);
+        setHoverCell(null);
+        setDraggingItemId(null);
+        if (pick.anchor.hostItemId || pick.anchor.nestedGuestIds?.length) {
+          sfx.playNest();
+        } else {
+          sfx.playPlace(item.archetype === "saucepan");
+        }
+        vibrate(15);
+        return true;
+      }
+
+      // No valid spot on the currently showing rack -> show short reason pill
+      const fp = getFootprint(item.archetype, preferredOrient);
+      const wrongRack = !fp.allowedRacks.includes(activeRack);
+      const code: DropErrorCode = wrongRack ? "WRONG_RACK" : "OVERLAP";
+      const reason = wrongRack
+        ? fp.allowedRacks[0] === "bottom"
+          ? "Bottom rack only"
+          : "Top rack only"
+        : activeRack === "top"
+          ? "No room on Top rack"
+          : "No room on Bottom rack";
+
+      const feedback: BlockedFeedback = {
+        code,
+        reason,
+        rack: activeRack,
+        x: Math.floor(rack.cols / 2),
+        z: Math.floor(rack.rows / 2),
+        itemId: item.id,
+        orientationId: preferredOrient,
+        ts: Date.now(),
+      };
+      setSelectedItemId(null);
+      setBlockedFeedback(feedback);
+      sfx.playThud(false);
+      vibrate([25, 30, 25]);
+      const ts = feedback.ts;
+      schedule(() => {
+        setBlockedFeedback((cur) => (cur && cur.ts === ts ? null : cur));
+      }, 2200);
+      return false;
+    },
+    [placedIds, itemMap, orientations, racks, activeRack, placements, schedule, vibrate],
+  );
+
   const pickupPlacedItem = useCallback(
     (itemId: string) => {
       if (!placedIds.has(itemId)) return;
@@ -961,6 +1076,7 @@ export function useGridGame(): GridGameState {
     finishDragToTray,
     finishDragOffRack,
     tryPlaceAtCell,
+    tapPlaceFromTray,
     pickupPlacedItem,
     undo,
     resetLevel,

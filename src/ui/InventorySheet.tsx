@@ -317,12 +317,11 @@ interface PinnedDishTrayProps {
   unplacedItems: readonly DishItem[];
   placements: readonly GridPlacement[];
   activeRack: RackId;
-  selectedItemId: string | null;
   draggingItemId: string | null;
   dragSource: "rack" | "inventory" | null;
   dragOverTray: boolean;
   hoverCell: { x: number; z: number } | null;
-  onSelectItem: (id: string | null) => void;
+  onTapPlaceItem: (id: string) => boolean;
   onStartDrag: (id: string) => void;
   onSwapRack: () => void;
   onRequestStartWash: () => void;
@@ -340,12 +339,11 @@ export function PinnedDishTray({
   unplacedItems,
   placements,
   activeRack,
-  selectedItemId,
   draggingItemId,
   dragSource,
   dragOverTray,
   hoverCell,
-  onSelectItem,
+  onTapPlaceItem,
   onStartDrag,
   onSwapRack,
   onRequestStartWash,
@@ -416,13 +414,8 @@ export function PinnedDishTray({
 
   const handleCardClick = (group: DishGroup) => {
     if (suppressClickRef.current) return;
-    const isGroupSelected = Boolean(
-      selectedItemId && group.dirtyItems.some((it) => it.id === selectedItemId),
-    );
-    if (isGroupSelected) {
-      onSelectItem(null);
-    } else if (group.dirtyItems[0]) {
-      onSelectItem(group.dirtyItems[0].id);
+    if (group.dirtyItems[0]) {
+      onTapPlaceItem(group.dirtyItems[0].id);
     }
   };
 
@@ -593,7 +586,7 @@ export function PinnedDishTray({
                   color: "#5C7572",
                 }}
               >
-                Drag onto rack or tap
+                Tap or drag onto rack
               </span>
             )}
           </div>
@@ -642,11 +635,7 @@ export function PinnedDishTray({
               }
             >
               {groups.map((group) => {
-                const isSelected = Boolean(
-                  selectedItemId &&
-                    !draggingItemId &&
-                    group.dirtyItems.some((it) => it.id === selectedItemId),
-                );
+                const isSelected = false;
                 const isBeingDragged = Boolean(
                   draggingItemId &&
                     group.dirtyItems.some((it) => it.id === draggingItemId),
