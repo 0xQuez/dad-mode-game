@@ -53,6 +53,11 @@ describe("§15 placement & prong clearance verification", () => {
             const edgeX = (edge.x + 1 - 6.5) * UNIT_CM;
             expect(Math.abs(centerX - edgeX)).toBeGreaterThan(halfSpan + PRONG_RADIUS_CM);
           }
+          // Front-facing upright_EW plate crossing top-rack x-prongs sits in the 4 cm gap between intersection tine posts
+          if (edge.axis === "x" && p.orientationId === "upright_EW") {
+            const tineZ = (edge.z + 1 - 6) * UNIT_CM;
+            expect(Math.abs(centerZ - tineZ)).toBeGreaterThan(halfSpan + PRONG_RADIUS_CM);
+          }
         }
       }
 

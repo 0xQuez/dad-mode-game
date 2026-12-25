@@ -27,19 +27,24 @@ describe("grid constraint checks", () => {
     expect(res).toEqual({ ok: false, code: "WRONG_RACK", reason: "Bottom rack only" });
   });
 
-  it("enforces prong border clipping and respects fixed per-level folded prong banks", () => {
+  it("allows hollow items (upside-down bowl & deep saucepan) over active bottom prongs with physical lift clearance", () => {
     const bowl = item("b1", "bowl");
-    const map = new Map([[bowl.id, bowl]]);
+    const pot = item("pot", "saucepan");
+    const map = new Map([[bowl.id, bowl], [pot.id, pot]]);
 
-    // With bottom-back-right active, a 5-cell '+' bowl straddling z=2..4 at x=8 clips prongs
+    // Full pronged bottom rack (no folded banks): upside-down bowl sits over 4 prongs (lifted 1.0 cm)
     const racksActive = buildRacksForLevel([]);
-    const clipped = validatePlacement(bowl, "upsideDown", racksActive.bottom, 8, 2, [], map);
-    expect(clipped).toEqual({ ok: false, code: "PRONG_CLIP", reason: "Clips prong" });
+    expect(validatePlacement(bowl, "upsideDown", racksActive.bottom, 8, 2, [], map).ok).toBe(true);
+    expect(validatePlacement(bowl, "upsideDown", racksActive.bottom, 3, 7, [], map).ok).toBe(true);
 
-    // With bottom-back-right folded in level data, the exact same spot is legal
+    // Deep saucepan (8.2 cm inner hollow >= 5.2 cm prong height) fits over pronged bottom rack areas too!
+    expect(validatePlacement(pot, "upsideDown_S", racksActive.bottom, 3, 3, [], map).ok).toBe(true);
+    expect(validatePlacement(pot, "upsideDown_S", racksActive.bottom, 8, 2, [], map).ok).toBe(true);
+
+    // Folded prong banks still cleanly remove their bank's prongEdges from the rack spec
     const racksFolded = buildRacksForLevel(["bottom-back-right"]);
-    const allowed = validatePlacement(bowl, "upsideDown", racksFolded.bottom, 8, 2, [], map);
-    expect(allowed.ok).toBe(true);
+    expect(racksFolded.bottom.prongEdges.some((e) => e.bankId === "bottom-back-right")).toBe(false);
+    expect(racksActive.bottom.prongEdges.some((e) => e.bankId === "bottom-back-right")).toBe(true);
   });
 
   it("has 4 traditional front-to-back prong lines on the top rack (cols 1|2, 5|6, 6|7, 10|11) and full grid on bottom", () => {
@@ -54,12 +59,14 @@ describe("grid constraint checks", () => {
     expect(validatePlacement(plate, "upright_NS", racks.top, 6, 2, [], map).ok).toBe(true);
     // Upright EW plate fits cleanly inside the 4-col bay (cols 2..5) between x=1 and x=5
     expect(validatePlacement(plate, "upright_EW", racks.top, 2, 2, [], map).ok).toBe(true);
-    // Upright EW plate straddling x=1 (cols 0..3) clips the left prong line
-    expect(validatePlacement(plate, "upright_EW", racks.top, 0, 2, [], map)).toEqual({
-      ok: false,
-      code: "PRONG_CLIP",
-      reason: "Clips prong",
-    });
+    // Front-facing upright_EW plate slots into the tine gaps ACROSS the center prong lines (x=5 & x=6) and side line (x=1)
+    expect(validatePlacement(plate, "upright_EW", racks.top, 4, 2, [], map).ok).toBe(true);
+    expect(validatePlacement(plate, "upright_EW", racks.top, 0, 2, [], map).ok).toBe(true);
+
+    // Upside-down hollow bowl can also rest over top-rack prongs (lifted 1.0 cm so prongs sit inside hollow)
+    const bowl = item("b1", "bowl");
+    const bowlMap = new Map([[bowl.id, bowl]]);
+    expect(validatePlacement(bowl, "upsideDown", racks.top, 5, 3, [], bowlMap).ok).toBe(true);
 
     // Bottom rack (unfolded) covers all non-basket columns 0..10
     const allBottom = buildRacksForLevel([]);

@@ -171,21 +171,78 @@ export interface AutoPlacePick {
  */
 export function preferredOrientationForRack(
   archetype: DishItem["archetype"],
-  rackId: RackId,
+  _rackId: RackId,
   fallbackOrientationId?: string,
 ): string {
-  if (archetype === "smallPlate") {
-    return rackId === "top" ? "upright_NS" : "upright_EW";
-  }
-  if (archetype === "dinnerPlate") {
+  // Real dishwasher racks are loaded with plates upright and facing the front (upright_EW),
+  // slotting into the tine gaps front-to-back like a deck of cards on both top and bottom racks.
+  if (archetype === "smallPlate" || archetype === "dinnerPlate") {
     return "upright_EW";
   }
   return fallbackOrientationId ?? defaultOrientationId(archetype);
 }
 
 /**
- * True when an upright plate at (x, z) stands right alongside at least one active prong line
- * parallel to the plate (providing physical structure/support without clipping).
+ * Count how many active prong supports hold an upright plate at (x, z):
+ * - Crossing a prong line (plate sits in the 4 cm gap between neighboring tines, leaning on them)
+ * - Or standing immediately alongside a prong line (side support)
+ */
+export function prongSupportScore(
+  archetype: DishItem["archetype"],
+  orientationId: string,
+  x: number,
+  z: number,
+  rack: RackGridSpec,
+): number {
+  if (archetype !== "smallPlate" && archetype !== "dinnerPlate") return 0;
+  const fp = getFootprint(archetype, orientationId);
+  const prongs = activeProngMap(rack);
+  const isNS = orientationId.endsWith("_NS");
+  const cells = fp.cells.map((c) => ({ x: x + c.dx, z: z + c.dz }));
+  const cellSet = new Set(cells.map((c) => `${c.x},${c.z}`));
+
+  let score = 0;
+  const seenSupports = new Set<string>();
+
+  for (const c of cells) {
+    if (!isNS) {
+      if (cellSet.has(`${c.x + 1},${c.z}`) && prongs.has(prongEdgeKey("x", c.x, c.z))) {
+        const key = `x-cross:${c.x}`;
+        if (!seenSupports.has(key)) {
+          seenSupports.add(key);
+          score += 2;
+        }
+      }
+      if (prongs.has(prongEdgeKey("z", c.x, c.z - 1)) || prongs.has(prongEdgeKey("z", c.x, c.z))) {
+        const key = `z-lane:${c.z}`;
+        if (!seenSupports.has(key)) {
+          seenSupports.add(key);
+          score += 1;
+        }
+      }
+    } else {
+      if (cellSet.has(`${c.x},${c.z + 1}`) && prongs.has(prongEdgeKey("z", c.x, c.z))) {
+        const key = `z-cross:${c.z}`;
+        if (!seenSupports.has(key)) {
+          seenSupports.add(key);
+          score += 2;
+        }
+      }
+      if (prongs.has(prongEdgeKey("x", c.x - 1, c.z)) || prongs.has(prongEdgeKey("x", c.x, c.z))) {
+        const key = `x-lane:${c.x}`;
+        if (!seenSupports.has(key)) {
+          seenSupports.add(key);
+          score += 1;
+        }
+      }
+    }
+  }
+  return score;
+}
+
+/**
+ * True when an upright plate at (x, z) is supported by at least one active prong line
+ * (either crossing between neighboring tines or standing immediately alongside a prong line).
  */
 export function isProngSupportedPlacement(
   archetype: DishItem["archetype"],
@@ -194,32 +251,15 @@ export function isProngSupportedPlacement(
   z: number,
   rack: RackGridSpec,
 ): boolean {
-  if (archetype !== "smallPlate" && archetype !== "dinnerPlate") return false;
-  const fp = getFootprint(archetype, orientationId);
-  const prongs = activeProngMap(rack);
-  const isNS = orientationId.endsWith("_NS");
-
-  for (const c of fp.cells) {
-    const cx = x + c.dx;
-    const cz = z + c.dz;
-    if (isNS) {
-      if (prongs.has(prongEdgeKey("x", cx - 1, cz)) || prongs.has(prongEdgeKey("x", cx, cz))) {
-        return true;
-      }
-    } else {
-      if (prongs.has(prongEdgeKey("z", cx, cz - 1)) || prongs.has(prongEdgeKey("z", cx, cz))) {
-        return true;
-      }
-    }
-  }
-  return false;
+  return prongSupportScore(archetype, orientationId, x, z, rack) > 0;
 }
 
 /**
  * Deterministic tap-to-place ("hop out") picker:
- * Scans allowed orientations (preferring the rack-aligned upright orientation first) and picks
- * the first valid spot in row-major (z asc, x asc) order. For upright plates, prefers a
- * prong-supported upright spot so plates naturally lean alongside the prong lines.
+ * Scans allowed orientations (preferring front-facing upright_EW for plates on both racks) and picks
+ * the best valid spot. For upright plates, prefers the highest prong-support score (e.g. straddling
+ * the two center prong lines on the top rack) in deterministic row-major (z asc, x asc) order so
+ * multiple tapped plates stack front-to-back like a deck of cards.
  */
 export function pickTapPlaceAnchor(
   item: DishItem,
@@ -238,14 +278,21 @@ export function pickTapPlaceAnchor(
   for (const orientId of ordered) {
     const anchors = validAnchorsFor(item, orientId, rack, placements, itemMap);
     if (anchors.length === 0) continue;
-    const sorted = [...anchors].sort((a, b) => (a.z !== b.z ? a.z - b.z : a.x - b.x));
-    const plain = sorted.filter((a) => !a.hostItemId && !a.nestedGuestIds?.length);
+    const plain = anchors.filter((a) => !a.hostItemId && !a.nestedGuestIds?.length);
     if (isPlate && plain.length > 0) {
-      const supported = plain.find((a) =>
-        isProngSupportedPlacement(item.archetype, orientId, a.x, a.z, rack),
-      );
-      if (supported) return { orientationId: orientId, anchor: supported };
+      const ranked = [...plain].sort((a, b) => {
+        const sa = prongSupportScore(item.archetype, orientId, a.x, a.z, rack);
+        const sb = prongSupportScore(item.archetype, orientId, b.x, b.z, rack);
+        if (sa !== sb) return sb - sa;
+        if (a.z !== b.z) return a.z - b.z;
+        const da = Math.abs(a.x + 1.5 - rack.cols / 2);
+        const db = Math.abs(b.x + 1.5 - rack.cols / 2);
+        if (Math.abs(da - db) > 0.01) return da - db;
+        return a.x - b.x;
+      });
+      return { orientationId: orientId, anchor: ranked[0] };
     }
+    const sorted = [...anchors].sort((a, b) => (a.z !== b.z ? a.z - b.z : a.x - b.x));
     return { orientationId: orientId, anchor: plain[0] ?? sorted[0] };
   }
   return null;
@@ -265,7 +312,7 @@ export function nextOrientationId(archetype: DishItem["archetype"], currentId: s
 export function initOrientations(level: LevelGridConfig): Record<string, string> {
   const out: Record<string, string> = {};
   for (const item of level.items) {
-    out[item.id] = item.archetype === "smallPlate" ? "upright_NS" : defaultOrientationId(item.archetype);
+    out[item.id] = defaultOrientationId(item.archetype);
   }
   return out;
 }
