@@ -307,123 +307,123 @@ button:focus-visible {
   }
 }
 
-/* === Wooden Table Theme Hooks (isolated for Virgil's final wood/etching spec) === */
+/* === Wooden Table Theme (Virgil v7 final spec) === */
 :root {
-  --wood-base: #7a4c28;
-  --wood-mid: #673d1e;
-  --wood-deep: #4f2c14;
-  --wood-edge-highlight: #a87344;
-  --wood-edge-border: #3d210f;
-  --wood-plank-seam: rgba(32, 14, 4, 0.44);
-  --wood-plank-bevel: rgba(226, 178, 124, 0.14);
-  --wood-grain-dark: rgba(34, 15, 5, 0.24);
-  --wood-grain-light: rgba(218, 168, 114, 0.11);
-  --wood-etch-fill: rgba(42, 19, 7, 0.78);
-  --wood-etch-shadow-top: rgba(22, 9, 2, 0.68);
-  --wood-etch-highlight-bottom: rgba(226, 178, 124, 0.34);
+  --wood-base: #A66A3A;
+  --wood-grain-dark: #7C4823;
+  --wood-grain-light: #C98A50;
+  --wood-seam: #7E4D27;
+  --wood-edge: #6B3B1A;
+  --wood-edge-top: #D9A062;
+  --wood-top-highlight: rgba(255, 226, 178, 0.55);
+  --wood-drop-shadow: rgba(8, 38, 36, 0.38);
 }
 
 .wooden-table-surface {
   background-color: var(--wood-base);
-  background-image:
-    /* Subtle organic wood knot & tonal depth */
-    radial-gradient(ellipse 140% 34% at 22% 38%, rgba(44, 20, 7, 0.22) 0%, transparent 62%),
-    radial-gradient(ellipse 110% 28% at 78% 72%, rgba(44, 20, 7, 0.2) 0%, transparent 60%),
-    /* Horizontal plank seams with carved bevel highlight */
-    repeating-linear-gradient(
-      180deg,
-      var(--wood-plank-seam) 0px,
-      var(--wood-plank-seam) 2px,
-      var(--wood-plank-bevel) 2px,
-      var(--wood-plank-bevel) 4px,
-      transparent 4px,
-      transparent 46px
-    ),
-    /* Fine realistic wood fiber streaks */
-    repeating-linear-gradient(
-      180deg,
-      var(--wood-grain-dark) 0px,
-      var(--wood-grain-dark) 1px,
-      transparent 1px,
-      transparent 7px,
-      var(--wood-grain-light) 7px,
-      var(--wood-grain-light) 8px,
-      transparent 8px,
-      transparent 15px
-    ),
-    /* Cross-plank vertical board variation */
-    repeating-linear-gradient(
-      90deg,
-      rgba(32, 14, 4, 0.08) 0px,
-      rgba(32, 14, 4, 0.08) 22px,
-      rgba(226, 178, 124, 0.06) 22px,
-      rgba(226, 178, 124, 0.06) 44px
-    ),
-    /* Rich warm walnut/oak depth gradient */
-    linear-gradient(180deg, var(--wood-base) 0%, var(--wood-mid) 52%, var(--wood-deep) 100%);
-  border-top: 4px solid var(--wood-edge-highlight);
-  border-left: 2px solid var(--wood-edge-border);
-  border-right: 2px solid var(--wood-edge-border);
-  border-radius: 26px 26px 0 0;
+  background-image: url("/assets/wood-table.png");
+  background-image: image-set(
+    url("/assets/wood-table.png") 1x,
+    url("/assets/wood-table@2x.png") 2x
+  );
+  background-size: 256px 256px;
+  background-repeat: repeat;
+  border-top: 4px solid var(--wood-edge-top);
+  border-left: 2px solid var(--wood-edge);
+  border-right: 2px solid var(--wood-edge);
+  border-radius: 24px 24px 0 0;
   box-shadow:
-    inset 0 2px 0 rgba(235, 192, 142, 0.36),
-    inset 0 -10px 24px rgba(24, 10, 3, 0.28),
-    0 -10px 26px rgba(8, 36, 34, 0.38);
+    inset 0 2px 0 var(--wood-top-highlight),
+    inset 0 7px 10px -6px rgba(255, 214, 160, 0.35),
+    inset 0 -14px 18px -12px rgba(52, 24, 6, 0.45),
+    0 -10px 24px var(--wood-drop-shadow);
 }
 
 .wooden-table-surface[data-drag-over-tray="true"] {
-  border-top-color: #f6b93b;
+  border-top-color: #F6B93B;
   box-shadow:
-    inset 0 2px 0 rgba(255, 240, 195, 0.55),
-    0 -10px 28px rgba(246, 185, 59, 0.44);
+    inset 0 2px 0 rgba(255, 244, 218, 0.6),
+    0 -10px 28px rgba(246, 185, 59, 0.42);
 }
 
-/* Engraved / etched "Dirty dishes" title */
+/* Engraved "Dirty dishes" title (Virgil v7 spec: Baloo 2 800, 24px) */
 .wooden-table-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 21px;
+  font-family: "Baloo 2", system-ui, sans-serif;
   font-weight: 800;
-  line-height: 1.08;
+  font-size: 24px;
+  line-height: 1.1;
   letter-spacing: 0.015em;
-  color: var(--wood-etch-fill);
+  color: rgba(58, 28, 9, 0.80);
   text-shadow:
-    0 -1.5px 0 var(--wood-etch-shadow-top),
-    0 1.5px 0 var(--wood-etch-highlight-bottom);
+    0 -1px 0 rgba(40, 18, 5, 0.62),
+    -0.5px -1px 1px rgba(40, 18, 5, 0.40),
+    0 1.5px 0 rgba(255, 216, 160, 0.88),
+    0.5px 2px 0 rgba(255, 216, 160, 0.45),
+    0 3px 1.5px rgba(255, 214, 156, 0.25);
   user-select: none;
 }
 
-/* Engraved / etched circular pull-up triangle button (no text) */
+/* Engraved pull-up/down circular SVG button (Virgil v7 spec: transparent 48x48, 40x40 icon) */
 .wooden-table-handle {
-  width: 36px;
-  height: 36px;
+  position: relative;
+  width: 48px;
+  height: 48px;
   padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: rgba(34, 15, 5, 0.22);
-  border: 2.2px solid var(--wood-etch-fill);
-  box-shadow:
-    inset 0 2px 3px rgba(20, 8, 2, 0.58),
-    0 1.5px 0 var(--wood-etch-highlight-bottom);
-  color: var(--wood-etch-fill);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  background: transparent;
+  display: inline-grid;
+  place-items: center;
   flex-shrink: 0;
-  transition: transform 160ms ease, background 120ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.wooden-table-handle:active {
-  transform: scale(0.93);
-  background: rgba(34, 15, 5, 0.34);
+.wooden-table-handle .pull-icon {
+  width: 40px;
+  height: 40px;
+  display: block;
+  transition: transform 120ms ease, filter 120ms ease;
 }
 
-.wooden-table-handle svg {
-  filter: drop-shadow(0 1px 0 var(--wood-etch-highlight-bottom));
-  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+.wooden-table-handle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(52, 24, 6, 0);
+  box-shadow:
+    inset 0 3px 5px rgba(40, 18, 5, 0),
+    inset 0 -1px 0 rgba(255, 214, 156, 0);
+  transition: background 100ms ease, box-shadow 100ms ease;
+  pointer-events: none;
 }
 
-.wooden-table-handle[data-expanded="true"] svg {
-  transform: rotate(180deg);
+.wooden-table-handle:active .pull-icon {
+  transform: translateY(1px) scale(0.92);
+  filter: brightness(0.8) contrast(1.1);
+}
+
+.wooden-table-handle:active::before {
+  background: rgba(52, 24, 6, 0.30);
+  box-shadow:
+    inset 0 3px 5px rgba(40, 18, 5, 0.55),
+    inset 0 -1.5px 0 rgba(255, 214, 156, 0.45);
+}
+
+@media (hover: hover) {
+  .wooden-table-handle:hover::before {
+    background: rgba(255, 226, 178, 0.10);
+  }
+}
+
+.wooden-table-handle:focus-visible {
+  outline: 3px solid #F6B93B;
+  outline-offset: 0;
 }
 
 /* Count badge shown ONLY when count > 1 */

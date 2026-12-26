@@ -542,11 +542,14 @@ export function PinnedDishTray({
                 data-table-handle="true"
                 data-expanded={tableExpanded ? "true" : "false"}
                 aria-label={tableExpanded ? "Collapse wooden table" : "Expand wooden table"}
+                aria-expanded={tableExpanded}
                 onClick={() => setTableExpanded((v) => !v)}
               >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="M8 3.5L13.5 11.5H2.5L8 3.5Z" fill="currentColor" />
-                </svg>
+                <img
+                  className="pull-icon"
+                  src={tableExpanded ? "/assets/pull-down-etched.svg" : "/assets/pull-up-etched.svg"}
+                  alt=""
+                />
               </button>
             )}
           </div>
