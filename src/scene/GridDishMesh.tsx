@@ -96,12 +96,20 @@ export function GridDishMesh({
       const decay = Math.max(0, 1 - t * 2.4);
       g.rotation.z = Math.sin(t * 48) * 0.12 * decay;
       g.position.x = position[0] + Math.sin(t * 48) * 0.8 * decay;
+      if (decay > 0) {
+        state.invalidate();
+      } else {
+        g.rotation.z = 0;
+        g.position.x = position[0];
+      }
     } else if (ghost) {
       wobbleStartRef.current = null;
       g.rotation.z = 0;
       g.position.x = position[0];
       const pulse = 1 + Math.sin(state.clock.elapsedTime * 5.2) * 0.022;
       g.scale.set(pulse, 1, pulse);
+      // Continuous pulse: keep the demand frameloop rendering while the ghost is shown.
+      state.invalidate();
     } else {
       wobbleStartRef.current = null;
       g.rotation.z = 0;
@@ -804,6 +812,8 @@ export function GhostCellPad({
     if (!g) return;
     const pulse = 1 + Math.sin(state.clock.elapsedTime * 5.2) * 0.032;
     g.scale.set(pulse, 1, pulse);
+    // Continuous pulse: keep the demand frameloop rendering while the pad is shown.
+    state.invalidate();
   });
 
   return (
