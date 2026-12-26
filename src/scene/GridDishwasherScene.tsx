@@ -69,6 +69,52 @@ export interface GridDishwasherSceneProps {
 
 const RACK_PULL_OUT_Z = 52;
 
+/**
+ * Redraws the shadow map only when something that casts a shadow moved, appeared, or disappeared.
+ * With shadowMap.autoUpdate off, three.js reuses the previous shadow map until needsUpdate is set.
+ */
+function ShadowMapUpdater() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const lastSignature = useRef<number | null>(null);
+
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    lastSignature.current = null;
+    return () => {
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [gl]);
+
+  useFrame(() => {
+    let h = 0x811c9dc5;
+    const mix = (n: number) => {
+      h = Math.imul(h ^ (Math.round(n * 1000) | 0), 0x01000193);
+    };
+    scene.traverse((o) => {
+      if (!(o as THREE.Mesh).isMesh || !o.castShadow) return;
+      let visible = true;
+      for (let q: THREE.Object3D | null = o; q; q = q.parent) {
+        if (!q.visible) {
+          visible = false;
+          break;
+        }
+      }
+      mix(o.id);
+      mix(visible ? 1 : 0);
+      const e = o.matrixWorld.elements;
+      for (let i = 0; i < 16; i++) mix(e[i]);
+    });
+    if (h !== lastSignature.current) {
+      lastSignature.current = h;
+      gl.shadowMap.needsUpdate = true;
+    }
+  });
+
+  return null;
+}
+
 /** Wire rack geometry + prongs snapped strictly to 4 cm cell borders + folded prongs + silverware basket. */
 function WireRack({
   spec,
@@ -185,7 +231,9 @@ function WireRack({
       {/* Active prongs strictly on cell borders */}
       {prongPosts.map((p, i) => (
         <group key={`pr-${i}`} position={[p.x, 0, p.z]}>
-          <mesh position={[0, p.h / 2, 0]} castShadow>
+          {/* Prongs are thin (~0.6 cm) and numerous (~120 across both racks): they still receive
+              shadows but no longer cast them, which cuts most of the shadow-pass draw calls. */}
+          <mesh position={[0, p.h / 2, 0]}>
             <cylinderGeometry args={[0.26, 0.3, p.h, 10]} />
             <meshStandardMaterial color="#ffffff" roughness={0.28} />
           </mesh>
@@ -1179,6 +1227,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
   return (
     <>
       <color attach="background" args={[isOverhead ? "#1b8781" : "#22a69e"]} />
+      <ShadowMapUpdater />
       <ambientLight intensity={0.78} />
       <directionalLight
         position={[32, 95, 58]}
