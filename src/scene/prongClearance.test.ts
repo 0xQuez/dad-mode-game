@@ -5,8 +5,8 @@ import { buildRacksForLevel, UNIT_CM } from "../engine/grid/rackGrid.ts";
 import { footprintBoundsCm } from "./gridCoords.ts";
 import optimaJson from "../engine/generated/levelOptima.json" with { type: "json" };
 
-const PLATE_LEAN_DEG = 10;
-const PLATE_RADIUS_CM = 7.0;
+const PLATE_LEAN_DEG = 7;
+const PLATE_RADIUS_CM = 9.0;
 const PLATE_THICKNESS_CM = 0.85;
 const PRONG_RADIUS_CM = 0.24;
 
@@ -16,7 +16,7 @@ function tiltedPlateLaneHalfSpanCm(radiusCm: number, thicknessCm: number, leanDe
 }
 
 describe("§15 placement & prong clearance verification", () => {
-  it("top-rack plates lean 10 deg and stay strictly clear of both prong rows (4.0 cm lane)", () => {
+  it("top-rack 5-unit plates lean 7 deg and stay strictly clear of both prong rows (4.0 cm lane)", () => {
     const halfSpan = tiltedPlateLaneHalfSpanCm(PLATE_RADIUS_CM, PLATE_THICKNESS_CM, PLATE_LEAN_DEG);
     const laneHalfWidth = UNIT_CM / 2;
     const clearancePerSide = laneHalfWidth - PRONG_RADIUS_CM - halfSpan;
@@ -48,6 +48,15 @@ describe("§15 placement & prong clearance verification", () => {
           if (edge.axis === "z" && p.orientationId === "upright_EW") {
             const edgeZ = (edge.z + 1 - 6) * UNIT_CM;
             expect(Math.abs(centerZ - edgeZ)).toBeGreaterThan(halfSpan + PRONG_RADIUS_CM);
+          }
+          if (edge.axis === "x" && p.orientationId === "upright_NS") {
+            const edgeX = (edge.x + 1 - 6.5) * UNIT_CM;
+            expect(Math.abs(centerX - edgeX)).toBeGreaterThan(halfSpan + PRONG_RADIUS_CM);
+          }
+          // Front-facing upright_EW plate crossing top-rack x-prongs sits in the 4 cm gap between intersection tine posts
+          if (edge.axis === "x" && p.orientationId === "upright_EW") {
+            const tineZ = (edge.z + 1 - 6) * UNIT_CM;
+            expect(Math.abs(centerZ - tineZ)).toBeGreaterThan(halfSpan + PRONG_RADIUS_CM);
           }
         }
       }

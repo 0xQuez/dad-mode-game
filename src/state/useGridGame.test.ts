@@ -130,17 +130,43 @@ describe("hold-and-drag state helpers", () => {
 
 
 describe("pickTapPlaceAnchor (tap-to-place hop out)", () => {
-  it("picks a deterministic valid upright spot on the active rack for a small plate", async () => {
-    const { pickTapPlaceAnchor } = await import("./useGridGame.ts");
+  it("defaults to front-facing upright_EW across the center prong lines on top rack (stacking front-to-back) and still allows upright_NS along prongs", async () => {
+    const { pickTapPlaceAnchor, isProngSupportedPlacement } = await import("./useGridGame.ts");
     const l1 = GRID_LEVELS[0];
     const racks = buildRacksForLevel(l1.foldedProngBanks);
     const itemMap = new Map(l1.items.map((i) => [i.id, i]));
     const s1 = itemMap.get("s1")!;
+    const s2 = itemMap.get("s2")!;
+    const s3 = itemMap.get("s3")!;
 
-    const pick = pickTapPlaceAnchor(s1, "upright_EW", racks.top, [], itemMap);
-    expect(pick).not.toBeNull();
-    expect(pick!.orientationId).toBe("upright_EW");
-    expect(pick!.anchor.hostItemId).toBeUndefined();
+    // Tap-place 3 small plates (5 units wide) -> all 3 face front (upright_EW) centered on col 6 (x=4 -> cols 4..8) in a row (z=1,2,3)
+    const p1 = pickTapPlaceAnchor(s1, "upright_EW", racks.top, [], itemMap);
+    expect(p1).not.toBeNull();
+    expect(p1!.orientationId).toBe("upright_EW");
+    expect(p1!.anchor.x).toBe(4); // cols 4..8, exact center col 6 between x=5 and x=6
+    expect(p1!.anchor.z).toBe(1);
+    expect(isProngSupportedPlacement("smallPlate", p1!.orientationId, p1!.anchor.x, p1!.anchor.z, racks.top)).toBe(true);
+
+    const committed1 = [{ itemId: s1.id, rack: "top" as const, x: p1!.anchor.x, z: p1!.anchor.z, orientationId: p1!.orientationId }];
+    const p2 = pickTapPlaceAnchor(s2, "upright_EW", racks.top, committed1, itemMap);
+    expect(p2!.anchor.x).toBe(4);
+    expect(p2!.anchor.z).toBe(2);
+
+    const committed2 = [...committed1, { itemId: s2.id, rack: "top" as const, x: p2!.anchor.x, z: p2!.anchor.z, orientationId: p2!.orientationId }];
+    const p3 = pickTapPlaceAnchor(s3, "upright_EW", racks.top, committed2, itemMap);
+    expect(p3!.anchor.x).toBe(4);
+    expect(p3!.anchor.z).toBe(3);
+
+    // Sideways upright_NS along the center lane (col 6) is still allowed and prong-supported
+    const anchorsNS = validAnchorsFor(s1, "upright_NS", racks.top, [], itemMap);
+    expect(anchorsNS.some((a) => a.x === 6 && a.z === 2)).toBe(true);
+    expect(isProngSupportedPlacement("smallPlate", "upright_NS", 6, 2, racks.top)).toBe(true);
+
+    // Bottom rack also prefers front-facing upright_EW
+    const botPick = pickTapPlaceAnchor(s1, "upright_NS", racks.bottom, [], itemMap);
+    expect(botPick).not.toBeNull();
+    expect(botPick!.orientationId).toBe("upright_EW");
+    expect(isProngSupportedPlacement("smallPlate", botPick!.orientationId, botPick!.anchor.x, botPick!.anchor.z, racks.bottom)).toBe(true);
   });
 
   it("returns null when tapping a bottom-only saucepan while viewing the top rack, and finds the folded bay on bottom", async () => {

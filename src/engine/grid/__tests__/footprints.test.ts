@@ -22,10 +22,10 @@ describe("grid footprints & resolved design rules", () => {
     }
   });
 
-  it("has no flat poses for small plates (upright in prong slots only)", () => {
+  it("has no flat poses for small plates (upright in prong slots only, 5 units wide so they center on col 6)", () => {
     for (const fp of FOOTPRINTS.smallPlate) {
       expect(fp.orientationId).toMatch(/^upright_/);
-      expect(fp.cells).toHaveLength(4);
+      expect(fp.cells).toHaveLength(5);
     }
   });
 

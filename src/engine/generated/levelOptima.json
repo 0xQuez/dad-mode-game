@@ -1,21 +1,21 @@
 {
   "sunday-basics": {
     "levelId": "sunday-basics",
-    "optimalUnits": 39,
+    "optimalUnits": 42,
     "totalVolumeCm3": 5020,
     "assignmentsChecked": 2,
     "witness": [
       {
         "itemId": "pot",
         "rack": "bottom",
-        "x": 8,
+        "x": 2,
         "z": 2,
         "orientationId": "upsideDown_S"
       },
       {
         "itemId": "bowl",
         "rack": "bottom",
-        "x": 8,
+        "x": 2,
         "z": 2,
         "orientationId": "upsideDown",
         "hostItemId": "pot"
@@ -30,21 +30,21 @@
       {
         "itemId": "s2",
         "rack": "top",
-        "x": 4,
+        "x": 5,
         "z": 0,
         "orientationId": "upright_EW"
       },
       {
         "itemId": "s3",
         "rack": "top",
-        "x": 8,
-        "z": 0,
+        "x": 0,
+        "z": 1,
         "orientationId": "upright_EW"
       },
       {
         "itemId": "spat",
         "rack": "top",
-        "x": 12,
+        "x": 10,
         "z": 0,
         "orientationId": "flatCrevice_NS"
       }
@@ -65,17 +65,17 @@
       {
         "itemId": "s1",
         "orientationId": "upright_EW",
-        "units": 4
+        "units": 5
       },
       {
         "itemId": "s2",
         "orientationId": "upright_EW",
-        "units": 4
+        "units": 5
       },
       {
         "itemId": "s3",
         "orientationId": "upright_EW",
-        "units": 4
+        "units": 5
       },
       {
         "itemId": "spat",

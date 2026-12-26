@@ -54,6 +54,12 @@ export interface FootprintDef {
   readonly cavity?: CavitySpec;
   readonly allowedRacks: readonly RackId[];
   readonly requiresBasket?: boolean;
+  /** True for thin upright dishes (plates) that slot into the 4 cm gaps between tines rather than clipping prongs as a solid wall. */
+  readonly slotsBetweenProngs?: boolean;
+  /** How this dish physically interacts with active prongs: slot between tines, enclose prongs inside its hollow, or rest on prong tips. */
+  readonly prongMode?: "slot" | "hollow" | "restOnTips";
+  /** Inner vertical clearance (cm) available to enclose prongs when prongMode === "hollow". */
+  readonly hollowInnerHeightCm?: number;
   /** Intrinsic physical volume in cm^3 (invariant across poses). */
   readonly volumeCm3: number;
 }

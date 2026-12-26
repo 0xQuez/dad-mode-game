@@ -4,6 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { getFootprint, resolveTapAnchor } from "./sceneBridge.ts";
+import { computeProngLiftCm } from "../engine/grid/index.ts";
 import type {
   DishItem,
   GridPlacement,
@@ -71,12 +72,14 @@ function WireRack({
   showFoldedBackRight,
   withSprayArmUnder,
   spinningSprayArm,
+  coveredPostKeys,
   children,
 }: {
   spec: RackGridSpec;
   showFoldedBackRight?: boolean;
   withSprayArmUnder?: boolean;
   spinningSprayArm?: boolean;
+  coveredPostKeys?: ReadonlySet<string>;
   children?: React.ReactNode;
 }) {
   const armRef = useRef<THREE.Group>(null);
@@ -104,16 +107,18 @@ function WireRack({
     const out: { x: number; z: number; h: number }[] = [];
     const seen = new Set<string>();
     for (const e of spec.prongEdges) {
-      const px = e.axis === "x" ? cellCenterX(e.x) + UNIT_CM / 2 : cellCenterX(e.x);
-      const pz = e.axis === "z" ? cellCenterZ(e.z) + UNIT_CM / 2 : cellCenterZ(e.z);
+      // Place every tine post on the wire-grid intersection between rows and columns so
+      // thin upright plates sit cleanly in the 4 cm gaps between tines (both EW and NS) with zero clipping.
+      const px = cellCenterX(e.x) + UNIT_CM / 2;
+      const pz = cellCenterZ(e.z) + UNIT_CM / 2;
       const key = `${px.toFixed(1)},${pz.toFixed(1)}`;
-      if (!seen.has(key)) {
+      if (!seen.has(key) && !coveredPostKeys?.has(key)) {
         seen.add(key);
         out.push({ x: px, z: pz, h: e.heightCm });
       }
     }
     return out;
-  }, [spec.prongEdges]);
+  }, [spec.prongEdges, coveredPostKeys]);
 
   const w = GRID_COLS * UNIT_CM; // 52
   const d = GRID_ROWS * UNIT_CM; // 48
@@ -907,7 +912,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
             <GridDishMesh
               item={selectedItem}
               footprint={ghostPreview.fp}
-              position={[cellCenterX(ghostPreview.x), 0.2, cellCenterZ(ghostPreview.z)]}
+              position={[cellCenterX(ghostPreview.x), 0.2 + computeProngLiftCm(ghostPreview.fp, ghostPreview.x, ghostPreview.z, racks[rackId]), cellCenterZ(ghostPreview.z)]}
               ghost={ghostPreview.kind}
             />
           </group>
@@ -951,6 +956,49 @@ function SceneContent(props: GridDishwasherSceneProps) {
     );
   };
 
+  // Compute tine post keys covered by placed hollow dishes so prongs never visibly poke through a saucepan or bowl
+  const coveredPostKeysByRack = useMemo(() => {
+    const out: Record<RackId, Set<string>> = { top: new Set(), bottom: new Set() };
+    for (const p of placements) {
+      if (p.hostItemId) continue;
+      const item = itemMap.get(p.itemId);
+      if (!item) continue;
+      const fp = getFootprint(item.archetype, p.orientationId);
+      if (fp.prongMode !== "hollow") continue;
+      const cells = fp.cells.filter((c) => c.yMinCm < 5.2).map((c) => ({ x: p.x + c.dx, z: p.z + c.dz }));
+      const set = new Set(cells.map((c) => `${c.x},${c.z}`));
+      const minX = Math.min(...cells.map((c) => c.x));
+      const maxX = Math.max(...cells.map((c) => c.x));
+      const minZ = Math.min(...cells.map((c) => c.z));
+      const maxZ = Math.max(...cells.map((c) => c.z));
+      const cx = (cellCenterX(minX) + cellCenterX(maxX)) / 2;
+      const cz = (cellCenterZ(minZ) + cellCenterZ(maxZ)) / 2;
+      const rx = ((maxX - minX + 1) * UNIT_CM) / 2;
+      const rz = ((maxZ - minZ + 1) * UNIT_CM) / 2;
+      for (const c of cells) {
+        for (const [ix, iz] of [
+          [c.x, c.z],
+          [c.x - 1, c.z],
+          [c.x, c.z - 1],
+          [c.x - 1, c.z - 1],
+        ]) {
+          let adj = 0;
+          if (set.has(`${ix},${iz}`)) adj++;
+          if (set.has(`${ix + 1},${iz}`)) adj++;
+          if (set.has(`${ix},${iz + 1}`)) adj++;
+          if (set.has(`${ix + 1},${iz + 1}`)) adj++;
+          const px = cellCenterX(ix) + UNIT_CM / 2;
+          const pz = cellCenterZ(iz) + UNIT_CM / 2;
+          const normDistSq = ((px - cx) / rx) ** 2 + ((pz - cz) / rz) ** 2;
+          if (adj >= 2 || normDistSq <= 1.15) {
+            out[p.rack].add(`${px.toFixed(1)},${pz.toFixed(1)}`);
+          }
+        }
+      }
+    }
+    return out;
+  }, [placements, itemMap]);
+
   const renderPlacedDishes = (rackId: RackId) =>
     placements
       .filter((p) => p.rack === rackId)
@@ -969,7 +1017,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
             key={p.itemId}
             item={item}
             footprint={fp}
-            position={[cellCenterX(p.x), 0.05, cellCenterZ(p.z)]}
+            position={[cellCenterX(p.x), 0.05 + (p.hostItemId ? 0 : computeProngLiftCm(fp, p.x, p.z, racks[rackId])), cellCenterZ(p.z)]}
             translucentHost={translucentHostIds.has(p.itemId)}
             onPointerDown={
               isOverhead && rackId === activeRack && !canReceiveSelectedNest
@@ -1015,6 +1063,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
       <group ref={topRackRef} position={[0, TOP_FLOOR_Y, topTargetZ]}>
         <WireRack
           spec={racks.top}
+          coveredPostKeys={coveredPostKeysByRack.top}
           withSprayArmUnder={!isOverhead}
           spinningSprayArm={isWashing}
         >

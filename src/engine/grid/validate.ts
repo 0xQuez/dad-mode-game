@@ -109,6 +109,59 @@ export function isCrevicePlacement(
  * Validate a candidate placement against every hard constraint.
  * Any violation blocks the drop immediately with a user-facing reason pill.
  */
+/**
+ * Max height (cm) of any active prong edge crossed by two adjacent material cells of a dish
+ * (at yMin < prong height). Returns 0 if the dish does not straddle any active prong.
+ */
+export function coveredProngHeightCm(
+  fp: FootprintDef,
+  x: number,
+  z: number,
+  rack: RackGridSpec,
+): number {
+  const prongs = activeProngMap(rack);
+  const cells = fp.cells.map((c) => ({ x: x + c.dx, z: z + c.dz, yMinCm: c.yMinCm }));
+  const lookup = new Map(cells.map((c) => [`${c.x},${c.z}`, c]));
+  let maxH = 0;
+  for (const c of cells) {
+    const right = lookup.get(`${c.x + 1},${c.z}`);
+    if (right) {
+      const h = prongs.get(prongEdgeKey("x", c.x, c.z));
+      if (h !== undefined && (c.yMinCm < h || right.yMinCm < h) && h > maxH) maxH = h;
+    }
+    const down = lookup.get(`${c.x},${c.z + 1}`);
+    if (down) {
+      const h = prongs.get(prongEdgeKey("z", c.x, c.z));
+      if (h !== undefined && (c.yMinCm < h || down.yMinCm < h) && h > maxH) maxH = h;
+    }
+  }
+  return maxH;
+}
+
+/**
+ * Vertical lift (cm) when a dish rests over active prongs:
+ * - "slot": 0 cm (thin upright plates & flat utensils sit in the 4 cm gaps between tines)
+ * - "hollow": max(0, prongHeight - innerClearance) (deep saucepan = 0 cm; upside-down bowl over 4 prongs = 1.0 cm)
+ * - "restOnTips": prongHeight (flat solid items rest cleanly on top of prong tips)
+ */
+export function computeProngLiftCm(
+  fp: FootprintDef,
+  x: number,
+  z: number,
+  rack: RackGridSpec,
+): number {
+  const h = coveredProngHeightCm(fp, x, z, rack);
+  if (h <= 0) return 0;
+  const mode = fp.prongMode ?? (fp.slotsBetweenProngs ? "slot" : undefined);
+  if (mode === "slot") return 0;
+  if (mode === "hollow") {
+    const inner = fp.hollowInnerHeightCm ?? fp.cavity?.clearHeightCm ?? 0;
+    return Math.max(0, h - inner);
+  }
+  if (mode === "restOnTips") return h;
+  return 0;
+}
+
 export function validatePlacement(
   item: DishItem,
   orientationId: string,
@@ -147,25 +200,14 @@ export function validatePlacement(
     worldCells.push({ x: cx, z: cz, yMinCm: c.yMinCm, yMaxCm: c.yMaxCm });
   }
 
-  // 3. Prong border clipping (no two adjacent cells of a dish at yMin < 5.2 cm may cross an active prong edge)
-  const prongs = activeProngMap(rack);
+  // 3. Physical prong interaction (support / hollow / rest-on-tips — prongs never act as solid blocking walls)
   const cellLookup = new Map(worldCells.map((c) => [`${c.x},${c.z}`, c]));
-  for (const c of worldCells) {
-    const right = cellLookup.get(`${c.x + 1},${c.z}`);
-    if (right) {
-      const h = prongs.get(prongEdgeKey("x", c.x, c.z));
-      if (h !== undefined && (c.yMinCm < h || right.yMinCm < h)) {
-        return { ok: false, code: "PRONG_CLIP", reason: "Clips prong" };
-      }
-    }
-    const down = cellLookup.get(`${c.x},${c.z + 1}`);
-    if (down) {
-      const h = prongs.get(prongEdgeKey("z", c.x, c.z));
-      if (h !== undefined && (c.yMinCm < h || down.yMinCm < h)) {
-        return { ok: false, code: "PRONG_CLIP", reason: "Clips prong" };
-      }
-    }
+  const coveredProngH = coveredProngHeightCm(fp, x, z, rack);
+  const prongMode = fp.prongMode ?? (fp.slotsBetweenProngs ? "slot" : undefined);
+  if (coveredProngH > 0 && !prongMode) {
+    return { ok: false, code: "PRONG_CLIP", reason: "Clips prong" };
   }
+  const prongLiftCm = computeProngLiftCm(fp, x, z, rack);
 
   // 4. Overlap & nesting resolution
   const others = existing.filter((p) => p.itemId !== item.id && p.rack === rack.id);
@@ -270,7 +312,7 @@ export function validatePlacement(
 
   // 5. Height & spray-arm clearance (hard drop block — never a score penalty)
   for (const c of worldCells) {
-    const topCm = seatYCm + c.yMaxCm;
+    const topCm = (resolvedHostId ? seatYCm : seatYCm + prongLiftCm) + c.yMaxCm;
     if (topCm > rack.ceilingCm) {
       return { ok: false, code: "TOO_TALL", reason: "Too tall" };
     }

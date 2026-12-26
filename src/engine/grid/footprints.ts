@@ -82,6 +82,8 @@ function makeSaucepan(dir: "S" | "N" | "E" | "W", label: string): FootprintDef {
     cells: [...body, ...handle],
     cavity: SAUCEPAN_CAVITY,
     allowedRacks: ["bottom"],
+    prongMode: "hollow",
+    hollowInnerHeightCm: 8.2,
     volumeCm3: 3200,
   };
 }
@@ -99,6 +101,7 @@ function makeSkilletFlat(dir: "S" | "N" | "E" | "W", label: string): FootprintDe
     label,
     cells: [...body, ...handle],
     allowedRacks: ["bottom"],
+    prongMode: "restOnTips",
     volumeCm3: 2200,
   };
 }
@@ -124,6 +127,8 @@ function makeMug(dir: "E" | "W" | "S" | "N", label: string): FootprintDef {
       allowedGuests: ["ramekin"],
     },
     allowedRacks: ["top", "bottom"],
+    prongMode: "hollow",
+    hollowInnerHeightCm: 8.5,
     volumeCm3: 480,
   };
 }
@@ -154,6 +159,7 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
       label: "On side · Left wall",
       cells: [...rectCells(2, 6, 0, 25.0), ...rectCells(1, 4, 10.0, 14.0, 0, 6, true)],
       allowedRacks: ["bottom"],
+      prongMode: "slot",
       volumeCm3: 2200,
     },
     {
@@ -162,6 +168,7 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
       label: "On side · Right wall",
       cells: [...rectCells(2, 6, 0, 25.0), ...rectCells(1, 4, 10.0, 14.0, 1, 6, true)],
       allowedRacks: ["bottom"],
+      prongMode: "slot",
       volumeCm3: 2200,
     },
   ],
@@ -179,6 +186,8 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
         maxGuests: 1,
       },
       allowedRacks: ["top", "bottom"],
+      prongMode: "hollow",
+      hollowInnerHeightCm: 4.2,
       volumeCm3: 750,
     },
   ],
@@ -186,17 +195,21 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
     {
       archetype: "smallPlate",
       orientationId: "upright_EW",
-      label: "Upright · Across",
-      cells: rectCells(4, 1, 0, 15.2),
+      label: "Upright · Facing front",
+      cells: rectCells(5, 1, 0, 18.8),
       allowedRacks: ["top", "bottom"],
+      slotsBetweenProngs: true,
+      prongMode: "slot",
       volumeCm3: 320,
     },
     {
       archetype: "smallPlate",
       orientationId: "upright_NS",
-      label: "Upright · Front-back",
-      cells: rectCells(1, 4, 0, 15.2),
+      label: "Upright · Sideways",
+      cells: rectCells(1, 5, 0, 18.8),
       allowedRacks: ["top", "bottom"],
+      slotsBetweenProngs: true,
+      prongMode: "slot",
       volumeCm3: 320,
     },
   ],
@@ -204,17 +217,21 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
     {
       archetype: "dinnerPlate",
       orientationId: "upright_EW",
-      label: "Upright · Across",
+      label: "Upright · Facing front",
       cells: rectCells(5, 1, 0, 21.2),
       allowedRacks: ["bottom"],
+      slotsBetweenProngs: true,
+      prongMode: "slot",
       volumeCm3: 620,
     },
     {
       archetype: "dinnerPlate",
       orientationId: "upright_NS",
-      label: "Upright · Front-back",
+      label: "Upright · Sideways",
       cells: rectCells(1, 5, 0, 21.2),
       allowedRacks: ["bottom"],
+      slotsBetweenProngs: true,
+      prongMode: "slot",
       volumeCm3: 620,
     },
   ],
@@ -275,6 +292,8 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
       label: "Upside down",
       cells: rectCells(2, 2, 0, 4.5),
       allowedRacks: ["top", "bottom"],
+      prongMode: "hollow",
+      hollowInnerHeightCm: 4.0,
       volumeCm3: 180,
     },
   ],
@@ -292,6 +311,7 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
   utensil: [
     {
       archetype: "utensil",
+      prongMode: "slot",
       orientationId: "flatCrevice_NS",
       label: "Flat · Front-back",
       cells: rectCells(1, 3, 0, 1.5),
@@ -300,6 +320,7 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
     },
     {
       archetype: "utensil",
+      prongMode: "slot",
       orientationId: "flatCrevice_EW",
       label: "Flat · Across",
       cells: rectCells(3, 1, 0, 1.5),
