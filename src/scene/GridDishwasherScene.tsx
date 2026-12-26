@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { getFootprint, resolveTapAnchor } from "./sceneBridge.ts";
-import { computeProngLiftCm } from "../engine/grid/index.ts";
+import { computeDishSeatYCm } from "../engine/grid/index.ts";
 import type {
   DishItem,
   GridPlacement,
@@ -412,6 +412,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
   const lastProjectedRef = useRef<ProjectedRacks | null>(null);
 
   const isOverhead = phase === "overhead";
+  const isPullout = phase === "pullout";
   const isWashing = phase === "washing";
   const doorClosed = isWashing || phase === "score";
 
@@ -420,9 +421,11 @@ function SceneContent(props: GridDishwasherSceneProps) {
     ? activeRack === "top"
       ? RACK_PULL_OUT_Z
       : RACK_HIDDEN_Z
-    : isWashing || phase === "score"
-      ? 0
-      : 4;
+    : isPullout
+      ? RACK_PULL_OUT_Z
+      : isWashing || phase === "score"
+        ? 0
+        : 4;
 
   const bottomTargetZ = isOverhead
     ? activeRack === "bottom"
@@ -457,8 +460,8 @@ function SceneContent(props: GridDishwasherSceneProps) {
     const desiredPos = new THREE.Vector3();
     const desiredTarget = new THREE.Vector3();
 
-    if (isOverhead) {
-      const fy = rackFloorY(activeRack);
+    if (isOverhead || isPullout) {
+      const fy = rackFloorY(isPullout ? "top" : activeRack);
       const fit = computeOverheadCameraFit(
         size.width,
         size.height,
@@ -493,7 +496,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
       lookTargetRef.current.copy(desiredTarget);
       camera.lookAt(lookTargetRef.current);
       return;
-    } else if (phase === "front") {
+    } else if (phase === "front" || phase === "inventory") {
       if ("fov" in camera) {
         const pc = camera as THREE.PerspectiveCamera;
         if (Math.abs(pc.fov - 40) > 0.05) {
@@ -912,7 +915,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
             <GridDishMesh
               item={selectedItem}
               footprint={ghostPreview.fp}
-              position={[cellCenterX(ghostPreview.x), 0.2 + computeProngLiftCm(ghostPreview.fp, ghostPreview.x, ghostPreview.z, racks[rackId]), cellCenterZ(ghostPreview.z)]}
+              position={[cellCenterX(ghostPreview.x), 0.2 + computeDishSeatYCm(ghostPreview.fp, ghostPreview.x, ghostPreview.z, racks[rackId], placements, itemMap, selectedItem?.id), cellCenterZ(ghostPreview.z)]}
               ghost={ghostPreview.kind}
             />
           </group>
@@ -1017,7 +1020,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
             key={p.itemId}
             item={item}
             footprint={fp}
-            position={[cellCenterX(p.x), 0.05 + (p.hostItemId ? 0 : computeProngLiftCm(fp, p.x, p.z, racks[rackId])), cellCenterZ(p.z)]}
+            position={[cellCenterX(p.x), 0.05 + computeDishSeatYCm(fp, p.x, p.z, racks[rackId], placements, itemMap, p.itemId, p.hostItemId), cellCenterZ(p.z)]}
             translucentHost={translucentHostIds.has(p.itemId)}
             onPointerDown={
               isOverhead && rackId === activeRack && !canReceiveSelectedNest

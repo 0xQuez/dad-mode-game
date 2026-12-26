@@ -32,6 +32,7 @@ export type GamePhase =
   | "levelSelect"
   | "transition"
   | "inventory"
+  | "pullout"
   | "front"
   | "overhead"
   | "washing"
@@ -644,10 +645,22 @@ export function useGridGame(): GridGameState {
     setPhase((cur) => (cur === "transition" ? "inventory" : cur));
   }, []);
 
+  const pulloutTimerRef = useRef<number | null>(null);
+
   const dismissInventoryIntro = useCallback(() => {
     sfx.playClick();
-    setPhase("front");
+    setActiveRack("top");
+    setBlockedFeedback(null);
+    setHoverCell(null);
     setInventoryExpanded(false);
+    setPhase("pullout");
+    if (pulloutTimerRef.current !== null) {
+      window.clearTimeout(pulloutTimerRef.current);
+    }
+    pulloutTimerRef.current = window.setTimeout(() => {
+      pulloutTimerRef.current = null;
+      setPhase((cur) => (cur === "pullout" ? "overhead" : cur));
+    }, 700);
   }, []);
 
   const openRackOverhead = useCallback((rack: RackId) => {

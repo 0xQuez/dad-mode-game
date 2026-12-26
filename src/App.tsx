@@ -30,6 +30,8 @@ export default function App() {
   const show3D =
     game.phase === "start" ||
     game.phase === "transition" ||
+    game.phase === "inventory" ||
+    game.phase === "pullout" ||
     game.phase === "front" ||
     game.phase === "overhead" ||
     game.phase === "washing" ||
@@ -137,7 +139,7 @@ export default function App() {
           liveCreviceIds={game.liveCreviceIds}
           earlyWashConfirmOpen={game.earlyWashConfirmOpen}
           projectedRacks={projectedRacks}
-          onBack={game.phase === "overhead" ? game.returnToFrontView : game.goToLevelSelect}
+          onBack={game.goToLevelSelect}
           onUndo={game.undo}
           onOpenSettings={() => game.setSettingsOpen(true)}
           onOpenRack={game.openRackOverhead}

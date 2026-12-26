@@ -295,3 +295,36 @@ button:focus-visible {
   0% { transform: translateY(0); }
   100% { transform: translateY(100%); }
 }
+
+@keyframes introModalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.wooden-table-surface {
+  background-color: #c88d4f;
+  background-image:
+    repeating-linear-gradient(
+      180deg,
+      rgba(122, 68, 22, 0.24) 0px,
+      rgba(122, 68, 22, 0.24) 2px,
+      rgba(255, 225, 178, 0.14) 2px,
+      rgba(255, 225, 178, 0.14) 4px,
+      transparent 4px,
+      transparent 38px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(122, 68, 22, 0.05) 0px,
+      rgba(122, 68, 22, 0.05) 14px,
+      rgba(255, 232, 195, 0.05) 14px,
+      rgba(255, 232, 195, 0.05) 28px
+    ),
+    linear-gradient(180deg, #dfa96a 0%, #c88c4d 52%, #b07337 100%);
+}

@@ -1,3 +1,4 @@
+import { computeDishSeatYCm } from "../validate.ts";
 import { getFootprint } from "../footprints.ts";
 import { describe, expect, it } from "vitest";
 import { buildRacksForLevel } from "../rackGrid.ts";
@@ -155,5 +156,41 @@ describe("grid constraint checks", () => {
     expect(dpCols).toEqual([4, 5, 6, 7, 8]);
     expect((Math.min(...dpCols) + Math.max(...dpCols)) / 2).toBe(6);
     expect(validatePlacement(dp, "upright_EW", racks.bottom, 4, 1, [], map).ok).toBe(true);
+  });
+
+  it("allows dishes (bowl, tall glass) to stack on top of a flat thin spatula when total height fits rack clearance", () => {
+    const racks = buildRacksForLevel([]);
+    const spat = item("spat", "utensil");
+    const bowl = item("b1", "bowl");
+    const glass = item("g1", "tallGlass");
+    const map = new Map([[spat.id, spat], [bowl.id, bowl], [glass.id, glass]]);
+
+    const spatPlaced = [{ itemId: "spat", rack: "top" as const, x: 2, z: 6, orientationId: "flatCrevice_NS" }];
+    // Bowl (5.2 cm) over flat spatula (1.5 cm) -> total 6.7 cm <= 24.0 cm top ceiling
+    const bowlOverSpat = validatePlacement(bowl, "upsideDown", racks.top, 2, 7, spatPlaced, map);
+    expect(bowlOverSpat.ok).toBe(true);
+    const bowlFp = getFootprint("bowl", "upsideDown");
+    expect(computeDishSeatYCm(bowlFp, 2, 7, racks.top, spatPlaced, map, bowl.id)).toBe(1.5);
+
+    // Order-independent: sliding spatula underneath an already-placed bowl also succeeds
+    const bowlPlaced = [{ itemId: "b1", rack: "top" as const, x: 2, z: 7, orientationId: "upsideDown" }];
+    expect(validatePlacement(spat, "flatCrevice_NS", racks.top, 2, 6, bowlPlaced, map).ok).toBe(true);
+
+    // Tall glass (14.0 cm) over flat spatula (1.5 cm) -> total 15.5 cm <= 24.0 cm top ceiling
+    const glassOverSpat = validatePlacement(glass, "upsideDown", racks.top, 2, 6, spatPlaced, map);
+    expect(glassOverSpat.ok).toBe(true);
+    const glassFp = getFootprint("tallGlass", "upsideDown");
+    expect(computeDishSeatYCm(glassFp, 2, 6, racks.top, spatPlaced, map, glass.id)).toBe(1.5);
+  });
+
+  it("forbids stacking identical bowls on top of each other (water cannot reach the upper bowl)", () => {
+    const racks = buildRacksForLevel([]);
+    const b1 = item("b1", "bowl");
+    const b2 = item("b2", "bowl");
+    const map = new Map([[b1.id, b1], [b2.id, b2]]);
+    const existing = [{ itemId: "b1", rack: "top" as const, x: 3, z: 3, orientationId: "upsideDown" }];
+    const res = validatePlacement(b2, "upsideDown", racks.top, 3, 3, existing, map);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("OVERLAP");
   });
 });
