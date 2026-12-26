@@ -278,7 +278,7 @@ function DishwasherCabinet({
       doorRef.current.rotation.x = THREE.MathUtils.degToRad(doorAngleDegOverride);
       return;
     }
-    const targetRot = doorClosed ? 0 : Math.PI * 0.47;
+    const targetRot = doorClosed ? 0 : Math.PI * 0.5;
     doorRef.current.rotation.x = THREE.MathUtils.lerp(
       doorRef.current.rotation.x,
       targetRot,
@@ -368,23 +368,23 @@ function DishwasherCabinet({
         <meshStandardMaterial color="#9aaab6" metalness={0.35} roughness={0.5} />
       </mesh>
 
-      {/* Hinged front door with crisp stainless inner bezel */}
-      <group ref={doorRef} position={[0, 1.5, 25.5]}>
-        <mesh position={[0, 29, 1.2]} receiveShadow castShadow>
+      {/* Hinged front door (flat 90° open, top inner face at y <= 1.27cm so bottom rack at y=3.2cm glides cleanly above it) */}
+      <group ref={doorRef} position={[0, 1.2, 25.5]}>
+        <mesh position={[0, 29, 1.35]} receiveShadow castShadow>
           <boxGeometry args={[61, 60, 2.4]} />
           <meshStandardMaterial color="#cfdbe3" metalness={0.3} roughness={0.38} />
         </mesh>
-        <mesh position={[0, 29, -0.05]} receiveShadow>
-          <boxGeometry args={[54, 53, 0.35]} />
+        <mesh position={[0, 29, 0.12]} receiveShadow>
+          <boxGeometry args={[54, 53, 0.12]} />
           <meshStandardMaterial color="#b9c8d2" metalness={0.35} roughness={0.42} />
         </mesh>
-        {/* Inner detergent dispenser detail */}
-        <mesh position={[8, 22, -0.2]}>
-          <boxGeometry args={[10, 7, 1]} />
+        {/* Flush recessed inner detergent dispenser detail */}
+        <mesh position={[8, 22, 0.06]}>
+          <boxGeometry args={[10, 7, 0.24]} />
           <meshStandardMaterial color="#8f9fa9" roughness={0.45} />
         </mesh>
-        <mesh position={[-10, 22, -0.2]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[3.2, 3.2, 0.8, 20]} />
+        <mesh position={[-10, 22, 0.06]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[3.2, 3.2, 0.24, 20]} />
           <meshStandardMaterial color="#6e7f89" roughness={0.45} />
         </mesh>
       </group>

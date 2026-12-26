@@ -477,7 +477,7 @@ export function PinnedDishTray({
         {/* Dead-center Top/Bottom rack switch button between the rack and wooden table */}
         <div
           style={{
-            marginBottom: 8,
+            marginBottom: 14,
             display: "flex",
             justifyContent: "center",
             pointerEvents: "none",
@@ -521,11 +521,11 @@ export function PinnedDishTray({
             pointerEvents: swappingRack ? "none" : "auto",
             padding: tableExpanded
               ? "10px 12px max(18px, calc(env(safe-area-inset-bottom) + 12px))"
-              : "10px 10px max(58px, calc(env(safe-area-inset-bottom) + 46px))",
+              : "10px 10px max(20px, calc(env(safe-area-inset-bottom) + 16px))",
             transition: "height 220ms cubic-bezier(0.2, 0.8, 0.2, 1)",
             height: tableExpanded
               ? "min(490px, 64svh)"
-              : "clamp(218px, calc(100svh - 442px), 300px)",
+              : "clamp(192px, calc(100svh - 472px), 258px)",
             display: "flex",
             flexDirection: "column",
             position: "relative",
@@ -714,7 +714,7 @@ export function PinnedDishTray({
                 gap: 4,
                 padding: "2px 2px 4px",
                 overflowX: "auto",
-                overflowY: "hidden",
+                overflowY: "visible",
               }}
             >
               {groups.map((group: DishGroup) => {
