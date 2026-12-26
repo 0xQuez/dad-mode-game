@@ -69,6 +69,41 @@ export interface GridDishwasherSceneProps {
 
 const RACK_PULL_OUT_Z = 52;
 
+/**
+ * Demand frameloop only renders when something asks it to. React commits inside the canvas
+ * invalidate only when a three.js object changes, so a state change that merely alters what
+ * useFrame computes (for example the transition ending and the camera easing to the inventory
+ * framing) could otherwise leave a stale frame on screen. Render once after every commit.
+ */
+function InvalidateOnCommit() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    invalidate();
+  });
+  return null;
+}
+
+/** Snap distances for settle-snapping lerps (cm for positions, radians for the door). */
+const SETTLE_EPS_CM = 0.01;
+const SETTLE_EPS_RAD = 0.0005;
+
+/** Lerp a scalar toward a target, snapping exactly onto it once within eps. */
+function lerpSnap(current: number, target: number, alpha: number, eps: number): number {
+  const next = THREE.MathUtils.lerp(current, target, alpha);
+  return Math.abs(target - next) <= eps ? target : next;
+}
+
+/** Lerp a vector toward a target, snapping exactly onto it once within eps. Returns true once settled. */
+function lerpSnapVec(v: THREE.Vector3, target: THREE.Vector3, alpha: number, eps: number): boolean {
+  if (v.distanceToSquared(target) <= eps * eps) {
+    v.copy(target);
+    return true;
+  }
+  v.lerp(target, alpha);
+  if (v.distanceToSquared(target) <= eps * eps) v.copy(target);
+  return v.equals(target);
+}
+
 /** Wire rack geometry + prongs snapped strictly to 4 cm cell borders + folded prongs + silverware basket. */
 function WireRack({
   spec,
@@ -87,9 +122,11 @@ function WireRack({
 }) {
   const armRef = useRef<THREE.Group>(null);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     if (armRef.current && spinningSprayArm) {
       armRef.current.rotation.y += delta * 11;
+      // Continuous animation: keep the demand frameloop rendering while the arm spins.
+      state.invalidate();
     }
   });
 
@@ -275,18 +312,18 @@ function DishwasherCabinet({
 }) {
   const doorRef = useRef<THREE.Group>(null);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     if (!doorRef.current) return;
     if (doorAngleDegOverride !== undefined && doorAngleDegOverride !== null) {
       doorRef.current.rotation.x = THREE.MathUtils.degToRad(doorAngleDegOverride);
       return;
     }
     const targetRot = doorClosed ? 0 : Math.PI * 0.5;
-    doorRef.current.rotation.x = THREE.MathUtils.lerp(
-      doorRef.current.rotation.x,
-      targetRot,
-      Math.min(1, delta * 7),
-    );
+    const door = doorRef.current;
+    if (door.rotation.x === targetRot) return;
+    door.rotation.x = lerpSnap(door.rotation.x, targetRot, Math.min(1, delta * 7), SETTLE_EPS_RAD);
+    // Keep rendering until the door has settled exactly on its target.
+    if (door.rotation.x !== targetRot) state.invalidate();
   });
 
   return (
@@ -481,9 +518,11 @@ function SceneContent(props: GridDishwasherSceneProps) {
     }
   }, [swappingRack, swapTargetRack]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const t = Math.min(1, delta * 9);
     const dt = Math.min(0.05, delta);
+    // Demand frameloop: any branch that is still animating asks for one more frame.
+    let keepRendering = false;
 
     // 1. Continuous 1-shot initial pullout (920 ms):
     // Stays in the looking-down-over-the-open-dishwasher perspective as the top rack literally slides out
@@ -518,6 +557,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
       camera.position.copy(startPos).lerp(endPos, smooth);
       lookTargetRef.current.copy(startTarget).lerp(endTarget, smooth);
       camera.lookAt(lookTargetRef.current);
+      if (pulloutElapsedRef.current < DURATION) state.invalidate();
       return;
     }
 
@@ -558,22 +598,19 @@ function SceneContent(props: GridDishwasherSceneProps) {
         lookTargetRef.current.copy(midTarget).lerp(endTarget, camE);
         camera.lookAt(lookTargetRef.current);
       }
+      if (swapAnimRef.current.elapsed < DURATION) state.invalidate();
       return;
     }
 
     if (topRackRef.current) {
-      topRackRef.current.position.z = THREE.MathUtils.lerp(
-        topRackRef.current.position.z,
-        topTargetZ,
-        t,
-      );
+      const rack = topRackRef.current;
+      rack.position.z = lerpSnap(rack.position.z, topTargetZ, t, SETTLE_EPS_CM);
+      if (rack.position.z !== topTargetZ) keepRendering = true;
     }
     if (bottomRackRef.current) {
-      bottomRackRef.current.position.z = THREE.MathUtils.lerp(
-        bottomRackRef.current.position.z,
-        bottomTargetZ,
-        t,
-      );
+      const rack = bottomRackRef.current;
+      rack.position.z = lerpSnap(rack.position.z, bottomTargetZ, t, SETTLE_EPS_CM);
+      if (rack.position.z !== bottomTargetZ) keepRendering = true;
     }
 
     // Compute responsive camera distance so the 52cm rack fits cleanly on portrait phones (390x844) AND desktop
@@ -637,8 +674,8 @@ function SceneContent(props: GridDishwasherSceneProps) {
       desiredPos.set(0, 38, 128 * portraitScale);
     }
 
-    camera.position.lerp(desiredPos, t);
-    lookTargetRef.current.lerp(desiredTarget, t);
+    if (!lerpSnapVec(camera.position, desiredPos, t, SETTLE_EPS_CM)) keepRendering = true;
+    if (!lerpSnapVec(lookTargetRef.current, desiredTarget, t, SETTLE_EPS_CM)) keepRendering = true;
     camera.lookAt(lookTargetRef.current);
 
     if (phase === "front" && onProjectedRacks) {
@@ -657,6 +694,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
       lastProjectedRef.current = null;
       onProjectedRacks(null);
     }
+    if (keepRendering) state.invalidate();
   });
 
   // Global pointer tracking while dragging a dish from the bottom tray onto the 3D rack
@@ -1234,10 +1272,12 @@ export function GridDishwasherScene(props: GridDishwasherSceneProps) {
       <Canvas
         style={{ touchAction: "none" }}
         shadows
+        frameloop="demand"
         dpr={[1, 2]}
         camera={{ fov: 40, near: 1, far: 450, position: [0, 44, 118] }}
         gl={{ antialias: true, powerPreference: "high-performance" }}
       >
+        <InvalidateOnCommit />
         <SceneContent {...props} />
       </Canvas>
     </div>
