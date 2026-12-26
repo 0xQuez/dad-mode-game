@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { GridDishwasherScene } from "./scene/GridDishwasherScene.tsx";
 import type { ProjectedRacks } from "./scene/rackProjection.ts";
 import type { TransitionSample } from "./scene/transitionTimeline.ts";
@@ -10,6 +10,10 @@ import { LevelSelect } from "./ui/LevelSelect.tsx";
 import { ScoreScreen } from "./ui/ScoreScreen.tsx";
 import { SettingsModal } from "./ui/SettingsModal.tsx";
 import { StartScreen } from "./ui/StartScreen.tsx";
+import { OrientationPanel } from "./ui/OrientationPanel.tsx";
+import { OrientationThumbBaker } from "./ui/OrientationThumbs.tsx";
+import { orientationOptionsFor, pickIdleGhostPreview } from "./state/orientationOptions.ts";
+import { FOOTPRINTS } from "./engine/grid/index.ts";
 
 export default function App() {
   const game = useGridGame();
@@ -42,6 +46,57 @@ export default function App() {
     skipTransition();
   }, [skipTransition]);
 
+  const orientationActive =
+    game.phase === "overhead" &&
+    Boolean(game.selectedItem) &&
+    Boolean(game.selectedOrientationId) &&
+    !game.draggingItemId &&
+    !game.swappingRack &&
+    Boolean(game.selectedItem && !game.placedIds.has(game.selectedItem.id));
+
+  const orientationOptions = useMemo(() => {
+    if (!orientationActive || !game.selectedItem) return [];
+    return orientationOptionsFor(game.selectedItem, game.racks[game.activeRack], game.placements, game.itemMap);
+  }, [orientationActive, game.selectedItem, game.racks, game.activeRack, game.placements, game.itemMap]);
+
+  const idlePreview = useMemo(() => {
+    if (!orientationActive || !game.selectedItem || !game.selectedOrientationId) return null;
+    return pickIdleGhostPreview(
+      game.selectedItem,
+      game.selectedOrientationId,
+      game.racks[game.activeRack],
+      game.placements,
+      game.itemMap,
+    );
+  }, [orientationActive, game.selectedItem, game.selectedOrientationId, game.racks, game.activeRack, game.placements, game.itemMap]);
+
+  const { cycleSelectedOrientation, setSelectedOrientation, clearSelection, selectedItem, selectedOrientationId } = game;
+  useEffect(() => {
+    if (!orientationActive || !selectedItem) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        cycleSelectedOrientation();
+        return;
+      }
+      if (e.key === "Escape") {
+        clearSelection();
+        return;
+      }
+      if (/^[1-6]$/.test(e.key)) {
+        const fp = FOOTPRINTS[selectedItem.archetype][Number(e.key) - 1];
+        if (fp) {
+          e.preventDefault();
+          setSelectedOrientation(fp.orientationId);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [orientationActive, selectedItem, selectedOrientationId, cycleSelectedOrientation, setSelectedOrientation, clearSelection]);
+
   const show3D =
     game.phase === "start" ||
     game.phase === "transition" ||
@@ -71,6 +126,7 @@ export default function App() {
           selectedOrientationId={game.selectedOrientationId}
           validAnchors={game.validAnchors}
           hoverCell={game.hoverCell}
+          idlePreview={idlePreview}
           draggingItemId={game.draggingItemId}
           blockedFeedback={game.blockedFeedback}
           onHoverCell={game.setHoverCell}
@@ -190,12 +246,31 @@ export default function App() {
             hoverCell={game.hoverCell}
             onTapPlaceItem={game.tapPlaceFromTray}
             onStartDrag={game.beginDragInventoryItem}
+            onLongPressItem={game.selectInventoryItem}
             swappingRack={game.swappingRack}
             onSwapRack={game.swapRack}
             onRequestStartWash={game.requestStartWash}
           />
         </div>
       )}
+
+
+      {orientationActive && game.selectedItem && game.selectedOrientationId && (
+        <OrientationPanel
+          item={game.selectedItem}
+          options={orientationOptions}
+          currentOrientationId={game.selectedOrientationId}
+          onPick={game.setSelectedOrientation}
+          onCycle={game.cycleSelectedOrientation}
+          onClose={game.clearSelection}
+        />
+      )}
+      {orientationActive && idlePreview?.kind === "invalid" && idlePreview.reason && !game.hoverCell && !game.blockedFeedback && (
+        <div className="orient-ghost-reason" role="status" data-orient-ghost-reason="true">
+          ✕ {idlePreview.reason}
+        </div>
+      )}
+      <OrientationThumbBaker prebake={game.phase === "overhead" ? game.level.items : undefined} />
 
       {game.phase === "score" && game.lastScore && (
         <ScoreScreen

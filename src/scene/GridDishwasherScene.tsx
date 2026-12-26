@@ -13,6 +13,7 @@ import type {
   ValidAnchor,
 } from "../engine/grid/index.ts";
 import type { BlockedFeedback, GamePhase, OverheadAngle } from "../state/useGridGame.ts";
+import type { IdleGhostPreview } from "../state/orientationOptions.ts";
 import { DRAG_THRESHOLD_PX, exceededDragThreshold } from "../state/useGridGame.ts";
 import {
   BOTTOM_FLOOR_Y,
@@ -50,6 +51,8 @@ export interface GridDishwasherSceneProps {
   selectedOrientationId: string | null;
   validAnchors: readonly ValidAnchor[];
   hoverCell: { x: number; z: number } | null;
+  /** Always-on ghost spot used while a dish is selected and the pointer is not over the rack. */
+  idlePreview?: IdleGhostPreview | null;
   draggingItemId: string | null;
   blockedFeedback: BlockedFeedback | null;
   onHoverCell: (cell: { x: number; z: number } | null) => void;
@@ -407,6 +410,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
     selectedOrientationId,
     validAnchors,
     hoverCell,
+    idlePreview,
     draggingItemId,
     blockedFeedback,
     onHoverCell,
@@ -849,7 +853,17 @@ function SceneContent(props: GridDishwasherSceneProps) {
 
   // Resolve ghost preview when hovering or dragging
   const ghostPreview = useMemo(() => {
-    if (!isOverhead || !selectedItem || !selectedOrientationId || !hoverCell) return null;
+    if (!isOverhead || !selectedItem || !selectedOrientationId) return null;
+    if (!hoverCell) {
+      // Always-on ghost: no pointer over the rack (or touch, which has no hover).
+      if (!idlePreview || draggingItemId) return null;
+      return {
+        x: idlePreview.x,
+        z: idlePreview.z,
+        fp: getFootprint(selectedItem.archetype, selectedOrientationId),
+        kind: idlePreview.kind,
+      };
+    }
     const fp = getFootprint(selectedItem.archetype, selectedOrientationId);
     const resolved = resolveTapAnchor(
       hoverCell.x,
@@ -876,7 +890,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
       fp,
       kind: "invalid" as const,
     };
-  }, [isOverhead, selectedItem, selectedOrientationId, hoverCell, validAnchors]);
+  }, [isOverhead, selectedItem, selectedOrientationId, hoverCell, validAnchors, idlePreview, draggingItemId]);
 
   // Check which hosts currently have a nested guest OR are being hovered by a nestable dish
   const translucentHostIds = useMemo(() => {
@@ -1188,7 +1202,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
         <WireRack
           spec={racks.top}
           coveredPostKeys={coveredPostKeysByRack.top}
-          withSprayArmUnder={!isOverhead}
+          withSprayArmUnder
           spinningSprayArm={isWashing}
         >
           {renderPlacedDishes("top")}

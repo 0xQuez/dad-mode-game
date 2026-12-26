@@ -250,6 +250,8 @@ export function GameHud({
                   <button
                     type="button"
                     className="btn-3d btn-white"
+                    aria-label={`Rotate ${selectedItem?.label ?? "dish"} to next orientation`}
+                    title="Rotate (R)"
                     onClick={onCycleOrientation}
                     style={{ padding: "5px 11px", fontSize: 13 }}
                   >
