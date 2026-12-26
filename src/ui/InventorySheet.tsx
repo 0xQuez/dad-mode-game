@@ -254,18 +254,50 @@ interface PinnedDishTrayProps {
   onRequestStartWash: () => void;
 }
 
+/**
+ * True in-game pixel scale for dishes resting on the wooden table (~6.5 px/cm at 390px phone width,
+ * matching their actual on-rack proportions: saucepan > smallPlate > bowl ≈ spatula).
+ */
+function tableDishSizePx(archetype: DishItem["archetype"]): number {
+  switch (archetype) {
+    case "bakingSheet":
+      return 134;
+    case "skillet":
+      return 128;
+    case "saucepan":
+      return 124;
+    case "dinnerPlate":
+      return 118;
+    case "smallPlate":
+      return 112;
+    case "bowl":
+      return 88;
+    case "utensil":
+      return 88;
+    case "tallGlass":
+    case "mug":
+      return 74;
+    case "ramekin":
+      return 64;
+    case "silverware":
+      return 62;
+    default:
+      return 84;
+  }
+}
+
 /** Visual render of a dish (or stacked plates) resting directly on the wooden table surface. */
 function TableDishRender({
   archetype,
   variantId,
   stackCount,
-  size = 58,
+  size,
   dimmed,
 }: {
   archetype: DishItem["archetype"];
   variantId?: string;
   stackCount: number;
-  size?: number;
+  size: number;
   dimmed?: boolean;
 }) {
   const showStack = Math.min(3, Math.max(1, stackCount));
@@ -273,13 +305,13 @@ function TableDishRender({
     <div
       style={{
         position: "relative",
-        width: size + (showStack > 1 ? 10 : 0),
-        height: size + (showStack > 1 ? 6 : 0),
+        width: size + (showStack > 1 ? 14 : 0),
+        height: size + (showStack > 1 ? 10 : 0),
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        opacity: dimmed ? 0.55 : 1,
-        filter: "drop-shadow(0 6px 4px rgba(68, 35, 10, 0.42))",
+        opacity: dimmed ? 0.52 : 1,
+        filter: "drop-shadow(0 8px 6px rgba(24, 10, 3, 0.52))",
         pointerEvents: "none",
       }}
     >
@@ -290,7 +322,7 @@ function TableDishRender({
             position: showStack > 1 ? "absolute" : "relative",
             transform:
               showStack > 1
-                ? `translate(${(idx - (showStack - 1) / 2) * 5}px, ${-(idx * 4)}px)`
+                ? `translate(${(idx - (showStack - 1) / 2) * 7}px, ${-(idx * 5)}px)`
                 : undefined,
             zIndex: idx + 1,
           }}
@@ -303,12 +335,10 @@ function TableDishRender({
 }
 
 /**
- * Nintendo-style Wooden Table dish inventory pinned at the bottom of overhead play mode.
- * - Shows actual dish renders resting directly on warm cartoon wood planks with hovering
- *   name/count badges above each dish (no white square card boxes).
- * - Supports tap-to-hop onto the rack and hold-and-drag directly from the table.
- * - Dragging UP on the wooden table (or tapping the pull-up handle) expands the table
- *   in perspective to reveal all remaining individual dirty dishes spread across the tabletop.
+ * Darker realistic wooden table dish inventory pinned at the bottom of overhead play mode.
+ * - Raised higher to fill the empty space beneath the 3D rack while keeping 100% of the rack visible.
+ * - Renders each dish at its true in-game rack scale with no name pills; count badge appears ONLY when count > 1.
+ * - Etched "Dirty dishes" title and etched circular up-triangle pull-up button isolated in CSS classes for Virgil.
  */
 export function PinnedDishTray({
   unplacedItems,
@@ -405,7 +435,7 @@ export function PinnedDishTray({
 
   const isRackReturning = dragSource === "rack" && dragOverTray;
 
-  // Individual dish display items for the expanded perspective wooden tabletop view
+  // Individual remaining dirty dishes for the expanded perspective wooden tabletop view
   const expandedDishes: Array<{
     item: DishItem;
     label: string;
@@ -414,12 +444,11 @@ export function PinnedDishTray({
     groupCount: number;
   }> = [];
   for (const g of groups) {
-    const wrongRack = g.wrongRack;
     g.dirtyItems.forEach((it, idx) => {
       expandedDishes.push({
         item: it,
         label: g.label,
-        wrongRack,
+        wrongRack: g.wrongRack,
         indexInGroup: idx + 1,
         groupCount: g.count,
       });
@@ -441,7 +470,7 @@ export function PinnedDishTray({
           pointerEvents: "none",
         }}
       >
-        {/* Wooden Table Surface */}
+        {/* Darker Realistic Wooden Table Surface */}
         <section
           data-sink-tray="true"
           data-wooden-table="true"
@@ -450,24 +479,18 @@ export function PinnedDishTray({
           aria-label="Dirty dishes wooden table"
           className="wooden-table-surface"
           onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest("button[data-tray-group], button[data-table-dish]")) return;
+            if ((e.target as HTMLElement).closest("button[data-tray-group], button[data-table-dish], button[data-table-handle]")) return;
             tableSwipeRef.current = { startY: e.clientY, handled: false };
           }}
           style={{
             width: "100%",
             maxWidth: 460,
             pointerEvents: "auto",
-            borderTop: isRackReturning ? "4px solid #f6b93b" : "4px solid #ebbf82",
-            borderLeft: "2px solid #9e642d",
-            borderRight: "2px solid #9e642d",
-            borderRadius: "24px 24px 0 0",
-            boxShadow: isRackReturning
-              ? "inset 0 2px 0 rgba(255,244,218,0.6), 0 -10px 28px rgba(246, 185, 59, 0.42)"
-              : "inset 0 2px 0 rgba(255,244,218,0.55), 0 -10px 24px rgba(8, 38, 36, 0.34)",
-            padding: "6px 10px max(12px, env(safe-area-inset-bottom))",
-            transition: "max-height 220ms cubic-bezier(0.2, 0.8, 0.2, 1), min-height 220ms ease",
-            minHeight: tableExpanded ? 268 : 132,
-            maxHeight: tableExpanded ? "52dvh" : 158,
+            padding: "10px 12px max(12px, env(safe-area-inset-bottom))",
+            transition: "height 220ms cubic-bezier(0.2, 0.8, 0.2, 1)",
+            height: tableExpanded
+              ? "min(490px, 60dvh)"
+              : "clamp(216px, calc(100dvh - 496px), 344px)",
             display: "flex",
             flexDirection: "column",
             position: "relative",
@@ -483,63 +506,47 @@ export function PinnedDishTray({
                 top: 0,
                 left: 0,
                 right: 0,
-                height: 68,
-                background: "linear-gradient(180deg, rgba(74, 38, 10, 0.34) 0%, rgba(74, 38, 10, 0) 100%)",
+                height: 76,
+                background: "linear-gradient(180deg, rgba(26, 11, 3, 0.42) 0%, rgba(26, 11, 3, 0) 100%)",
                 pointerEvents: "none",
               }}
             />
           )}
 
-          {/* Pull-up wooden grip handle & compact status */}
+          {/* Header row: larger etched "Dirty dishes" title + etched circular up-triangle button */}
           <div
+            data-table-header="true"
             style={{
               position: "relative",
               zIndex: 2,
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              padding: "0 4px 4px",
-              gap: 8,
+              padding: "0 4px 6px",
+              gap: 10,
+              flexShrink: 0,
             }}
           >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 800,
-                color: isRackReturning ? "#fff6d6" : "#fff7e6",
-                textShadow: "0 1.5px 0 rgba(78, 40, 10, 0.65)",
-                letterSpacing: "0.01em",
-              }}
-            >
+            <h2 className="wooden-table-title">
               {isRackReturning
-                ? "↩ Drop on table"
+                ? "Drop on table"
                 : allLoaded
-                  ? "✓ Table clear!"
-                  : `Dirty dishes · ${leftover} left`}
-            </span>
+                  ? "Table clear!"
+                  : "Dirty dishes"}
+            </h2>
 
-            {/* Center pull-up / collapse handle pill */}
             {!allLoaded && (
               <button
                 type="button"
+                className="wooden-table-handle"
                 data-table-handle="true"
+                data-expanded={tableExpanded ? "true" : "false"}
                 aria-label={tableExpanded ? "Collapse wooden table" : "Expand wooden table"}
                 onClick={() => setTableExpanded((v) => !v)}
-                style={{
-                  padding: "2px 12px",
-                  borderRadius: 999,
-                  background: "rgba(92, 48, 14, 0.45)",
-                  border: "1.5px solid rgba(255, 232, 194, 0.42)",
-                  color: "#fff4dd",
-                  fontSize: 11,
-                  fontWeight: 800,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.2)",
-                }}
               >
-                <span>{tableExpanded ? "▼ Less table" : "▲ Pull up table"}</span>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 3.5L13.5 11.5H2.5L8 3.5Z" fill="currentColor" />
+                </svg>
               </button>
             )}
           </div>
@@ -550,21 +557,22 @@ export function PinnedDishTray({
               style={{
                 flex: 1,
                 display: "flex",
+                flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 10,
+                gap: 12,
                 padding: "10px 6px",
               }}
             >
               <span
                 style={{
-                  padding: "6px 14px",
+                  padding: "7px 16px",
                   borderRadius: 999,
-                  background: "rgba(255, 250, 240, 0.92)",
+                  background: "rgba(255, 250, 240, 0.94)",
                   color: "#226720",
-                  fontSize: 14,
+                  fontSize: 15,
                   fontWeight: 800,
-                  boxShadow: "0 3px 0 rgba(88, 48, 14, 0.35)",
+                  boxShadow: "0 3px 0 rgba(36, 16, 5, 0.45)",
                 }}
               >
                 Every dish is loaded!
@@ -573,13 +581,13 @@ export function PinnedDishTray({
                 type="button"
                 className="btn-3d btn-green"
                 onClick={onRequestStartWash}
-                style={{ padding: "8px 18px", fontSize: 15 }}
+                style={{ padding: "10px 22px", fontSize: 16 }}
               >
                 ▶ Start Wash
               </button>
             </div>
           ) : tableExpanded ? (
-            /* Expanded perspective wooden tabletop: all remaining individual dirty dishes spread out */
+            /* Expanded perspective wooden tabletop: all individual remaining dishes at true in-game size */
             <div
               data-table-expanded-grid="true"
               style={{
@@ -587,15 +595,18 @@ export function PinnedDishTray({
                 zIndex: 2,
                 flex: 1,
                 overflowY: "auto",
-                display: "grid",
-                gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-                gap: "12px 8px",
-                padding: "6px 6px 8px",
-                alignItems: "end",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-evenly",
+                alignContent: "flex-start",
+                gap: "12px 10px",
+                padding: "6px 4px 10px",
               }}
             >
               {expandedDishes.map(({ item, label, wrongRack, indexInGroup, groupCount }) => {
                 const isDraggingThis = dragSource === "inventory" && draggingItemId === item.id;
+                const dishSize = tableDishSizePx(item.archetype);
                 return (
                   <button
                     key={item.id}
@@ -607,68 +618,73 @@ export function PinnedDishTray({
                     onPointerDown={(e) => handleDishPointerDown(item.id, e)}
                     onClick={() => handleDishClick(item.id)}
                     style={{
+                      position: "relative",
                       background: "transparent",
-                      padding: "2px 2px 4px",
+                      padding: 2,
                       display: "flex",
                       flexDirection: "column",
                       alignItems: "center",
-                      justifyContent: "flex-end",
-                      gap: 4,
+                      justifyContent: "center",
                       cursor: "grab",
                       touchAction: "none",
-                      opacity: isDraggingThis ? 0.35 : 1,
+                      opacity: isDraggingThis ? 0.32 : 1,
                       transform: isDraggingThis ? "scale(0.92)" : "scale(1)",
                       transition: "transform 110ms ease, opacity 110ms ease",
                     }}
                   >
-                    {/* Floating name badge above the dish */}
-                    <span
-                      style={{
-                        padding: "2px 8px",
-                        borderRadius: 999,
-                        background: wrongRack ? "#fff2cf" : "#fffaf0",
-                        border: wrongRack ? "1.5px solid #e6a229" : "1.5px solid #dfd2b8",
-                        boxShadow: "0 2px 0 rgba(78, 40, 10, 0.32)",
-                        fontSize: 11,
-                        fontWeight: 800,
-                        color: wrongRack ? "#7a4b00" : "#1a3b38",
-                        whiteSpace: "nowrap",
-                        lineHeight: 1.2,
-                      }}
-                    >
-                      {label}
-                      {wrongRack ? " · ↓" : ""}
-                    </span>
                     <TableDishRender
                       archetype={item.archetype}
                       variantId={item.variantId}
                       stackCount={1}
-                      size={56}
+                      size={dishSize}
                       dimmed={wrongRack}
                     />
+                    {wrongRack && (
+                      <span
+                        style={{
+                          marginTop: -6,
+                          padding: "1px 7px",
+                          borderRadius: 999,
+                          background: "rgba(246, 185, 59, 0.94)",
+                          color: "#4a2b05",
+                          fontSize: 10,
+                          fontWeight: 800,
+                          boxShadow: "0 2px 0 rgba(36, 16, 5, 0.45)",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        ↓ Bottom only
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
           ) : (
-            /* Default wooden tabletop row: actual dish renders sitting on planks with hovering badges */
+            /* Default raised wooden tabletop: true in-game size dishes resting naturally on planks */
             <div
               style={{
                 position: "relative",
                 zIndex: 2,
-                display: "flex",
-                alignItems: "flex-end",
-                justifyContent: "space-around",
-                gap: 6,
-                padding: "4px 2px 2px",
                 flex: 1,
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-evenly",
+                alignContent: "space-evenly",
+                gap: "4px 10px",
+                padding: "2px 4px",
+                overflowY: "auto",
               }}
             >
               {groups.map((group: DishGroup) => {
                 const nextItem = group.dirtyItems[0];
                 const isDraggingThis =
-                  dragSource === "inventory" && Boolean(draggingItemId) && group.dirtyItems.some((it) => it.id === draggingItemId);
+                  dragSource === "inventory" &&
+                  Boolean(draggingItemId) &&
+                  group.dirtyItems.some((it) => it.id === draggingItemId);
                 const wrongRack = group.wrongRack;
+                const dishSize = tableDishSizePx(group.archetype);
 
                 return (
                   <button
@@ -681,89 +697,63 @@ export function PinnedDishTray({
                     onPointerDown={(e) => handleDishPointerDown(nextItem.id, e)}
                     onClick={() => handleDishClick(nextItem.id)}
                     style={{
-                      flex: "1 1 0",
-                      minWidth: 0,
+                      position: "relative",
                       background: "transparent",
-                      padding: "2px 2px 0",
+                      padding: 2,
                       display: "flex",
                       flexDirection: "column",
                       alignItems: "center",
-                      justifyContent: "flex-end",
-                      gap: 5,
+                      justifyContent: "center",
                       cursor: "grab",
                       touchAction: "none",
-                      opacity: isDraggingThis && group.count === 1 ? 0.35 : 1,
+                      opacity: isDraggingThis && group.count === 1 ? 0.32 : 1,
                       transform: isDraggingThis ? "translateY(-4px) scale(0.96)" : "translateY(0)",
                       transition: "transform 110ms ease, opacity 110ms ease",
                     }}
                   >
-                    {/* Hovering cartoon badge above the dish */}
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        gap: 2,
-                      }}
-                    >
+                    {/* Count badge ONLY when count > 1 (single items get NO badge and NO name pill) */}
+                    {group.count > 1 && (
                       <span
+                        className="wooden-table-count-badge"
+                        data-count-badge="true"
                         style={{
-                          padding: "2px 8px",
-                          borderRadius: 999,
-                          background: "#fffaf0",
-                          border: "1.5px solid #dfd2b8",
-                          boxShadow: "0 2.5px 0 rgba(78, 40, 10, 0.36)",
-                          fontSize: 11.5,
-                          fontWeight: 800,
-                          color: "#153735",
-                          whiteSpace: "nowrap",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 4,
-                          lineHeight: 1.2,
+                          position: "absolute",
+                          top: 0,
+                          right: 0,
+                          zIndex: 5,
                         }}
                       >
-                        <span>{group.label}</span>
-                        <span
-                          style={{
-                            padding: "0 5px",
-                            borderRadius: 999,
-                            background: "#1a8b82",
-                            color: "#ffffff",
-                            fontSize: 10.5,
-                            fontWeight: 800,
-                          }}
-                        >
-                          ×{group.count}
-                        </span>
+                        ×{group.count}
                       </span>
-                      {wrongRack && (
-                        <span
-                          style={{
-                            padding: "1px 6px",
-                            borderRadius: 999,
-                            background: "#f6b93b",
-                            color: "#4a2b05",
-                            fontSize: 9.5,
-                            fontWeight: 800,
-                            lineHeight: 1.2,
-                            boxShadow: "0 1.5px 0 rgba(78, 40, 10, 0.35)",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          ↓ Bottom only
-                        </span>
-                      )}
-                    </div>
+                    )}
 
-                    {/* Actual dish render resting directly on the wooden table planks */}
+                    {/* Actual in-game scale dish render resting directly on the wooden planks */}
                     <TableDishRender
                       archetype={group.archetype}
                       variantId={group.variantId}
                       stackCount={group.count}
-                      size={56}
+                      size={dishSize}
                       dimmed={wrongRack}
                     />
+
+                    {/* Subtle "↓ Bottom only" hint ONLY when viewing the wrong rack */}
+                    {wrongRack && (
+                      <span
+                        style={{
+                          marginTop: -8,
+                          padding: "1px 7px",
+                          borderRadius: 999,
+                          background: "rgba(246, 185, 59, 0.94)",
+                          color: "#4a2b05",
+                          fontSize: 10,
+                          fontWeight: 800,
+                          boxShadow: "0 2px 0 rgba(36, 16, 5, 0.45)",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        ↓ Bottom only
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -780,13 +770,17 @@ export function PinnedDishTray({
             position: "fixed",
             left: floatingPos.x,
             top: floatingPos.y,
-            transform: "translate(-50%, -62%) scale(1.12)",
+            transform: "translate(-50%, -62%) scale(1.06)",
             zIndex: 60,
             pointerEvents: "none",
-            filter: "drop-shadow(0 12px 16px rgba(10, 44, 42, 0.38))",
+            filter: "drop-shadow(0 12px 16px rgba(10, 44, 42, 0.42))",
           }}
         >
-          <DishIcon archetype={draggedItem.archetype} variantId={draggedItem.variantId} size={64} />
+          <DishIcon
+            archetype={draggedItem.archetype}
+            variantId={draggedItem.variantId}
+            size={tableDishSizePx(draggedItem.archetype)}
+          />
         </div>
       )}
     </>
