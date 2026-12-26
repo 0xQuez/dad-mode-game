@@ -28,7 +28,6 @@ export function GameHud({
   onUndo,
   onOpenSettings,
   onOpenRack,
-  onSwapRack,
   onCycleOrientation,
   onRequestStartWash,
   onCancelEarlyWash,
@@ -229,14 +228,7 @@ export function GameHud({
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 6, pointerEvents: "auto" }}>
-                <button
-                  type="button"
-                  className="btn-3d btn-gold"
-                  onClick={onSwapRack}
-                  style={{ padding: "5px 13px", fontSize: 13.5, whiteSpace: "nowrap" }}
-                >
-                  {activeRack === "top" ? "↓ Bottom" : "↑ Top"}
-                </button>
+
                 {canRotate && (
                   <button
                     type="button"

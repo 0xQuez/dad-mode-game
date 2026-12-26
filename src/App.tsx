@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { GridDishwasherScene } from "./scene/GridDishwasherScene.tsx";
 import type { ProjectedRacks } from "./scene/rackProjection.ts";
 import type { TransitionSample } from "./scene/transitionTimeline.ts";
@@ -14,6 +14,21 @@ import { StartScreen } from "./ui/StartScreen.tsx";
 export default function App() {
   const game = useGridGame();
   const [projectedRacks, setProjectedRacks] = useState<ProjectedRacks | null>(null);
+  const [viewportH, setViewportH] = useState<number | null>(() =>
+    typeof window !== "undefined" && window.visualViewport ? Math.round(window.visualViewport.height) : null,
+  );
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const sync = () => setViewportH(Math.round(vv.height));
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+    };
+  }, []);
   const [transitionSample, setTransitionSample] = useState<TransitionSample | null>(null);
 
   const { completeTransition, skipTransition } = game;
@@ -41,13 +56,14 @@ export default function App() {
   const showPinnedTray = game.phase === "overhead";
 
   return (
-    <main style={{ width: "100%", height: "100%", position: "relative", overflow: "hidden", touchAction: "none" }}>
+    <main style={{ width: "100%", height: viewportH ? `${viewportH}px` : "100svh", maxHeight: "100svh", position: "relative", overflow: "hidden", touchAction: "none" }}>
       {show3D && (
         <GridDishwasherScene
           phase={game.phase}
           racks={game.racks}
           activeRack={game.activeRack}
           swappingRack={game.swappingRack}
+          swapTargetRack={game.swapTargetRack}
           overheadAngle={game.settings.overheadAngle}
           placements={game.placements}
           itemMap={game.itemMap}
@@ -174,6 +190,7 @@ export default function App() {
             hoverCell={game.hoverCell}
             onTapPlaceItem={game.tapPlaceFromTray}
             onStartDrag={game.beginDragInventoryItem}
+            swappingRack={game.swappingRack}
             onSwapRack={game.swapRack}
             onRequestStartWash={game.requestStartWash}
           />

@@ -250,6 +250,7 @@ interface PinnedDishTrayProps {
   hoverCell: { x: number; z: number } | null;
   onTapPlaceItem: (itemId: string) => void;
   onStartDrag: (itemId: string) => void;
+  swappingRack?: boolean;
   onSwapRack: () => void;
   onRequestStartWash: () => void;
 }
@@ -347,8 +348,10 @@ export function PinnedDishTray({
   dragSource,
   dragOverTray,
   hoverCell,
+  swappingRack = false,
   onTapPlaceItem,
   onStartDrag,
+  onSwapRack,
   onRequestStartWash,
 }: PinnedDishTrayProps) {
   const groups = groupDirtyDishes(unplacedItems, activeRack);
@@ -468,8 +471,38 @@ export function PinnedDishTray({
           flexDirection: "column",
           alignItems: "center",
           pointerEvents: "none",
+          animation: "tableSlideUp 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both",
         }}
       >
+        {/* Dead-center Top/Bottom rack switch button between the rack and wooden table */}
+        <div
+          style={{
+            marginBottom: 8,
+            display: "flex",
+            justifyContent: "center",
+            pointerEvents: "none",
+          }}
+        >
+          <button
+            type="button"
+            data-rack-toggle="true"
+            className="btn-3d btn-gold"
+            disabled={swappingRack}
+            onClick={onSwapRack}
+            style={{
+              pointerEvents: swappingRack ? "none" : "auto",
+              padding: "6px 18px",
+              fontSize: 14.5,
+              minWidth: 126,
+              borderRadius: 999,
+              opacity: swappingRack ? 0.6 : 1,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {activeRack === "top" ? "↓ Bottom" : "↑ Top"}
+          </button>
+        </div>
+
         {/* Darker Realistic Wooden Table Surface */}
         <section
           data-sink-tray="true"
@@ -485,12 +518,14 @@ export function PinnedDishTray({
           style={{
             width: "100%",
             maxWidth: 460,
-            pointerEvents: "auto",
-            padding: "10px 12px max(12px, env(safe-area-inset-bottom))",
+            pointerEvents: swappingRack ? "none" : "auto",
+            padding: tableExpanded
+              ? "10px 12px max(18px, calc(env(safe-area-inset-bottom) + 12px))"
+              : "10px 10px max(58px, calc(env(safe-area-inset-bottom) + 46px))",
             transition: "height 220ms cubic-bezier(0.2, 0.8, 0.2, 1)",
             height: tableExpanded
-              ? "min(490px, 60dvh)"
-              : "clamp(216px, calc(100dvh - 496px), 344px)",
+              ? "min(490px, 64svh)"
+              : "clamp(218px, calc(100svh - 442px), 300px)",
             display: "flex",
             flexDirection: "column",
             position: "relative",
@@ -664,20 +699,22 @@ export function PinnedDishTray({
               })}
             </div>
           ) : (
-            /* Default raised wooden tabletop: true in-game size dishes resting naturally on planks */
+            /* Default raised wooden tabletop: single row keeping true relative in-game proportions,
+               uniformly scaled so ALL 4 Level 1 dish groups fit cleanly above iOS Safari's floating bottom toolbar */
             <div
+              data-table-collapsed-row="true"
               style={{
                 position: "relative",
                 zIndex: 2,
                 flex: 1,
                 display: "flex",
-                flexWrap: "wrap",
+                flexWrap: "nowrap",
                 alignItems: "center",
-                justifyContent: "space-evenly",
-                alignContent: "space-evenly",
-                gap: "4px 10px",
-                padding: "2px 4px",
-                overflowY: "auto",
+                justifyContent: "space-around",
+                gap: 4,
+                padding: "2px 2px 4px",
+                overflowX: "auto",
+                overflowY: "hidden",
               }}
             >
               {groups.map((group: DishGroup) => {
@@ -687,7 +724,8 @@ export function PinnedDishTray({
                   Boolean(draggingItemId) &&
                   group.dirtyItems.some((it) => it.id === draggingItemId);
                 const wrongRack = group.wrongRack;
-                const dishSize = tableDishSizePx(group.archetype);
+                const collapsedScale = groups.length >= 4 ? 0.74 : groups.length === 3 ? 0.86 : 1.0;
+                const dishSize = Math.round(tableDishSizePx(group.archetype) * collapsedScale);
 
                 return (
                   <button

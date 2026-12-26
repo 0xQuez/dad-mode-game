@@ -42,6 +42,7 @@ export interface GridDishwasherSceneProps {
   racks: Record<RackId, RackGridSpec>;
   activeRack: RackId;
   swappingRack: boolean;
+  swapTargetRack?: RackId | null;
   overheadAngle: OverheadAngle;
   placements: readonly GridPlacement[];
   itemMap: ReadonlyMap<string, DishItem>;
@@ -63,8 +64,7 @@ export interface GridDishwasherSceneProps {
   onProjectedRacks?: (racks: ProjectedRacks | null) => void;
 }
 
-const RACK_PULL_OUT_Z = 14;
-const RACK_HIDDEN_Z = -140;
+const RACK_PULL_OUT_Z = 52;
 
 /** Wire rack geometry + prongs snapped strictly to 4 cm cell borders + folded prongs + silverware basket. */
 function WireRack({
@@ -314,6 +314,16 @@ function DishwasherCabinet({
         <meshStandardMaterial color="#f6e0b0" roughness={0.55} />
       </mesh>
 
+      {/* Continuous warm butcher-block countertop over the dishwasher so looking down reads as a warm kitchen counter */}
+      <mesh position={[0, 73.5, -2]} receiveShadow>
+        <boxGeometry args={[64, 3.5, 60]} />
+        <meshStandardMaterial color="#f6e0b0" roughness={0.55} />
+      </mesh>
+      {/* Subtle front countertop bullnose lip */}
+      <mesh position={[0, 72.2, 28.2]}>
+        <boxGeometry args={[154, 1.4, 1.2]} />
+        <meshStandardMaterial color="#e6c88e" roughness={0.5} />
+      </mesh>
       {/* Dishwasher outer white frame */}
       {/* Top control header */}
       <mesh position={[0, 67, -2]} castShadow receiveShadow>
@@ -358,11 +368,15 @@ function DishwasherCabinet({
         <meshStandardMaterial color="#9aaab6" metalness={0.35} roughness={0.5} />
       </mesh>
 
-      {/* Hinged front door */}
+      {/* Hinged front door with crisp stainless inner bezel */}
       <group ref={doorRef} position={[0, 1.5, 25.5]}>
         <mesh position={[0, 29, 1.2]} receiveShadow castShadow>
           <boxGeometry args={[61, 60, 2.4]} />
           <meshStandardMaterial color="#cfdbe3" metalness={0.3} roughness={0.38} />
+        </mesh>
+        <mesh position={[0, 29, -0.05]} receiveShadow>
+          <boxGeometry args={[54, 53, 0.35]} />
+          <meshStandardMaterial color="#b9c8d2" metalness={0.35} roughness={0.42} />
         </mesh>
         {/* Inner detergent dispenser detail */}
         <mesh position={[8, 22, -0.2]}>
@@ -384,6 +398,8 @@ function SceneContent(props: GridDishwasherSceneProps) {
     phase,
     racks,
     activeRack,
+    swappingRack,
+    swapTargetRack,
     overheadAngle,
     placements,
     itemMap,
@@ -408,19 +424,26 @@ function SceneContent(props: GridDishwasherSceneProps) {
   const { camera, gl, size } = useThree();
   const topRackRef = useRef<THREE.Group>(null);
   const bottomRackRef = useRef<THREE.Group>(null);
-  const lookTargetRef = useRef(new THREE.Vector3(0, 34, 0));
+  const lookTargetRef = useRef(new THREE.Vector3(0, 32, 0));
   const lastProjectedRef = useRef<ProjectedRacks | null>(null);
+  const cabinetGroupRef = useRef<THREE.Group>(null);
+  const pulloutElapsedRef = useRef(0);
+  const swapAnimRef = useRef<{ active: boolean; elapsed: number; from: RackId; to: RackId }>({
+    active: false,
+    elapsed: 0,
+    from: "top",
+    to: "bottom",
+  });
 
   const isOverhead = phase === "overhead";
   const isPullout = phase === "pullout";
   const isWashing = phase === "washing";
   const doorClosed = isWashing || phase === "score";
 
-  // Target Z positions for each rack
   const topTargetZ = isOverhead
     ? activeRack === "top"
       ? RACK_PULL_OUT_Z
-      : RACK_HIDDEN_Z
+      : 4
     : isPullout
       ? RACK_PULL_OUT_Z
       : isWashing || phase === "score"
@@ -430,13 +453,109 @@ function SceneContent(props: GridDishwasherSceneProps) {
   const bottomTargetZ = isOverhead
     ? activeRack === "bottom"
       ? RACK_PULL_OUT_Z
-      : RACK_HIDDEN_Z
+      : 4
     : isWashing || phase === "score"
       ? 0
       : 4;
 
+  useEffect(() => {
+    if (phase === "pullout") {
+      pulloutElapsedRef.current = 0;
+    }
+  }, [phase]);
+
+  useEffect(() => {
+    if (swappingRack && swapTargetRack) {
+      swapAnimRef.current = {
+        active: true,
+        elapsed: 0,
+        from: swapTargetRack === "bottom" ? "top" : "bottom",
+        to: swapTargetRack,
+      };
+    } else if (!swappingRack) {
+      swapAnimRef.current.active = false;
+    }
+  }, [swappingRack, swapTargetRack]);
+
   useFrame((_, delta) => {
     const t = Math.min(1, delta * 9);
+    const dt = Math.min(0.05, delta);
+
+    // 1. Continuous 1-shot initial pullout (920 ms):
+    // Stays in the looking-down-over-the-open-dishwasher perspective as the top rack literally slides out
+    // toward the viewer (z: 4 -> RACK_PULL_OUT_Z) and settles seamlessly into overhead play framing.
+    if (isPullout) {
+      const DURATION = 0.92;
+      pulloutElapsedRef.current = Math.min(DURATION, pulloutElapsedRef.current + dt);
+      const p = pulloutElapsedRef.current / DURATION;
+      const easeOut = 1 - Math.pow(1 - p, 3);
+      const smooth = p * p * (3 - 2 * p);
+
+      const overheadFit = computeOverheadCameraFit(
+        size.width,
+        size.height,
+        40,
+        overheadAngle,
+        TOP_FLOOR_Y,
+        RACK_PULL_OUT_Z,
+      );
+      const startPos = new THREE.Vector3(0, 122, 84);
+      const startTarget = new THREE.Vector3(0, 26, 32);
+      const endPos = new THREE.Vector3(...overheadFit.pos);
+      const endTarget = new THREE.Vector3(...overheadFit.target);
+
+      if (topRackRef.current) {
+        topRackRef.current.position.z = THREE.MathUtils.lerp(4, RACK_PULL_OUT_Z, easeOut);
+      }
+      if (bottomRackRef.current) {
+        bottomRackRef.current.position.z = 4;
+      }
+
+      camera.position.copy(startPos).lerp(endPos, smooth);
+      lookTargetRef.current.copy(startTarget).lerp(endTarget, smooth);
+      camera.lookAt(lookTargetRef.current);
+      return;
+    }
+
+    // 2. Continuous over-the-dishwasher rack switch (960 ms):
+    // First half (0..0.45): current rack (with its dishes) pushes back into the open dishwasher.
+    // Second half (0.45..1.0): target rack (with its dishes) pulls out and settles into play framing.
+    if (isOverhead && swapAnimRef.current.active) {
+      const DURATION = 0.96;
+      swapAnimRef.current.elapsed = Math.min(DURATION, swapAnimRef.current.elapsed + dt);
+      const p = swapAnimRef.current.elapsed / DURATION;
+      const { from, to } = swapAnimRef.current;
+
+      const fromFit = computeOverheadCameraFit(size.width, size.height, 40, overheadAngle, rackFloorY(from), RACK_PULL_OUT_Z);
+      const toFit = computeOverheadCameraFit(size.width, size.height, 40, overheadAngle, rackFloorY(to), RACK_PULL_OUT_Z);
+      const midPos = new THREE.Vector3(0, 124, 88);
+      const midTarget = new THREE.Vector3(0, 22, 34);
+
+      const fromRef = from === "top" ? topRackRef.current : bottomRackRef.current;
+      const toRef = to === "top" ? topRackRef.current : bottomRackRef.current;
+
+      if (p < 0.45) {
+        const s = p / 0.45;
+        const e = s * s * (3 - 2 * s);
+        if (fromRef) fromRef.position.z = THREE.MathUtils.lerp(RACK_PULL_OUT_Z, 4, e);
+        if (toRef) toRef.position.z = 4;
+        camera.position.set(...fromFit.pos).lerp(midPos, e);
+        lookTargetRef.current.set(...fromFit.target).lerp(midTarget, e);
+        camera.lookAt(lookTargetRef.current);
+      } else {
+        const s = (p - 0.45) / 0.55;
+        const e = 1 - Math.pow(1 - s, 3);
+        const camE = s * s * (3 - 2 * s);
+        if (fromRef) fromRef.position.z = 4;
+        if (toRef) toRef.position.z = THREE.MathUtils.lerp(4, RACK_PULL_OUT_Z, e);
+        const endPos = new THREE.Vector3(...toFit.pos);
+        const endTarget = new THREE.Vector3(...toFit.target);
+        camera.position.copy(midPos).lerp(endPos, camE);
+        lookTargetRef.current.copy(midTarget).lerp(endTarget, camE);
+        camera.lookAt(lookTargetRef.current);
+      }
+      return;
+    }
 
     if (topRackRef.current) {
       topRackRef.current.position.z = THREE.MathUtils.lerp(
@@ -460,8 +579,8 @@ function SceneContent(props: GridDishwasherSceneProps) {
     const desiredPos = new THREE.Vector3();
     const desiredTarget = new THREE.Vector3();
 
-    if (isOverhead || isPullout) {
-      const fy = rackFloorY(isPullout ? "top" : activeRack);
+    if (isOverhead) {
+      const fy = rackFloorY(activeRack);
       const fit = computeOverheadCameraFit(
         size.width,
         size.height,
@@ -1060,7 +1179,9 @@ function SceneContent(props: GridDishwasherSceneProps) {
       <directionalLight position={[-40, 50, 30]} intensity={0.35} color="#d9fbff" />
 
       {/* Cabinet visible in front / start / washing / score views */}
-      {!isOverhead && <DishwasherCabinet doorClosed={doorClosed} doorAngleDegOverride={phase === 'transition' && transitionSample ? transitionSample.doorAngleDeg : null} />}
+      <group ref={cabinetGroupRef}>
+        <DishwasherCabinet doorClosed={doorClosed} doorAngleDegOverride={phase === 'transition' && transitionSample ? transitionSample.doorAngleDeg : null} />
+      </group>
 
       {/* Top Rack (y = 36 cm) — carries the middle spray arm mounted underneath (§14) */}
       <group ref={topRackRef} position={[0, TOP_FLOOR_Y, topTargetZ]}>

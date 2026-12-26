@@ -660,7 +660,7 @@ export function useGridGame(): GridGameState {
     pulloutTimerRef.current = window.setTimeout(() => {
       pulloutTimerRef.current = null;
       setPhase((cur) => (cur === "pullout" ? "overhead" : cur));
-    }, 700);
+    }, 920);
   }, []);
 
   const openRackOverhead = useCallback((rack: RackId) => {
@@ -692,11 +692,11 @@ export function useGridGame(): GridGameState {
     setHoverCell(null);
     schedule(() => {
       setActiveRack(next);
-    }, 220);
+    }, 440);
     schedule(() => {
       setSwappingRack(false);
       setSwapTargetRack(null);
-    }, 460);
+    }, 960);
   }, [activeRack, swappingRack, schedule, vibrate]);
 
   const selectItem = useCallback((itemId: string | null) => {
@@ -723,6 +723,7 @@ export function useGridGame(): GridGameState {
 
   const tryPlaceAtCell = useCallback(
     (x: number, z: number, overrideItemId?: string): boolean => {
+      if (swappingRack) return false;
       const targetId = overrideItemId ?? selectedItemId;
       if (!targetId) return false;
       const item = itemMap.get(targetId);
@@ -803,6 +804,7 @@ export function useGridGame(): GridGameState {
 
   const tapPlaceFromTray = useCallback(
     (itemId: string): boolean => {
+      if (swappingRack) return false;
       if (placedIds.has(itemId)) return false;
       const item = itemMap.get(itemId);
       if (!item) return false;
@@ -883,6 +885,7 @@ export function useGridGame(): GridGameState {
 
   const pickupPlacedItem = useCallback(
     (itemId: string) => {
+      if (swappingRack) return;
       if (!placedIds.has(itemId)) return;
       sfx.playClick();
       vibrate(10);
