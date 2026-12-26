@@ -295,3 +295,159 @@ button:focus-visible {
   0% { transform: translateY(0); }
   100% { transform: translateY(100%); }
 }
+
+@keyframes introModalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* === Wooden Table Theme (Virgil v7 final spec) === */
+:root {
+  --wood-base: #A66A3A;
+  --wood-grain-dark: #7C4823;
+  --wood-grain-light: #C98A50;
+  --wood-seam: #7E4D27;
+  --wood-edge: #6B3B1A;
+  --wood-edge-top: #D9A062;
+  --wood-top-highlight: rgba(255, 226, 178, 0.55);
+  --wood-drop-shadow: rgba(8, 38, 36, 0.38);
+}
+
+.wooden-table-surface {
+  background-color: var(--wood-base);
+  background-image: url("/assets/wood-table.png");
+  background-image: image-set(
+    url("/assets/wood-table.png") 1x,
+    url("/assets/wood-table@2x.png") 2x
+  );
+  background-size: 256px 256px;
+  background-repeat: repeat;
+  border-top: 4px solid var(--wood-edge-top);
+  border-left: 2px solid var(--wood-edge);
+  border-right: 2px solid var(--wood-edge);
+  border-radius: 24px 24px 0 0;
+  box-shadow:
+    inset 0 2px 0 var(--wood-top-highlight),
+    inset 0 7px 10px -6px rgba(255, 214, 160, 0.35),
+    inset 0 -14px 18px -12px rgba(52, 24, 6, 0.45),
+    0 -10px 24px var(--wood-drop-shadow);
+}
+
+.wooden-table-surface[data-drag-over-tray="true"] {
+  border-top-color: #F6B93B;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 244, 218, 0.6),
+    0 -10px 28px rgba(246, 185, 59, 0.42);
+}
+
+/* Engraved "Dirty dishes" title (Virgil v7 spec: Baloo 2 800, 24px) */
+.wooden-table-title {
+  margin: 0;
+  font-family: "Baloo 2", system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 24px;
+  line-height: 1.1;
+  letter-spacing: 0.015em;
+  color: rgba(58, 28, 9, 0.80);
+  text-shadow:
+    0 -1px 0 rgba(40, 18, 5, 0.62),
+    -0.5px -1px 1px rgba(40, 18, 5, 0.40),
+    0 1.5px 0 rgba(255, 216, 160, 0.88),
+    0.5px 2px 0 rgba(255, 216, 160, 0.45),
+    0 3px 1.5px rgba(255, 214, 156, 0.25);
+  user-select: none;
+}
+
+/* Engraved pull-up/down circular SVG button (Virgil v7 spec: transparent 48x48, 40x40 icon) */
+.wooden-table-handle {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wooden-table-handle .pull-icon {
+  width: 40px;
+  height: 40px;
+  display: block;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.wooden-table-handle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(52, 24, 6, 0);
+  box-shadow:
+    inset 0 3px 5px rgba(40, 18, 5, 0),
+    inset 0 -1px 0 rgba(255, 214, 156, 0);
+  transition: background 100ms ease, box-shadow 100ms ease;
+  pointer-events: none;
+}
+
+.wooden-table-handle:active .pull-icon {
+  transform: translateY(1px) scale(0.92);
+  filter: brightness(0.8) contrast(1.1);
+}
+
+.wooden-table-handle:active::before {
+  background: rgba(52, 24, 6, 0.30);
+  box-shadow:
+    inset 0 3px 5px rgba(40, 18, 5, 0.55),
+    inset 0 -1.5px 0 rgba(255, 214, 156, 0.45);
+}
+
+@media (hover: hover) {
+  .wooden-table-handle:hover::before {
+    background: rgba(255, 226, 178, 0.10);
+  }
+}
+
+.wooden-table-handle:focus-visible {
+  outline: 3px solid #F6B93B;
+  outline-offset: 0;
+}
+
+/* Count badge shown ONLY when count > 1 */
+.wooden-table-count-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #25a79d 0%, #177d75 100%);
+  border: 2px solid #fffaf0;
+  box-shadow: 0 3px 0 rgba(28, 12, 4, 0.55);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+@keyframes tableSlideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

@@ -29,6 +29,7 @@ export function GameHud({
   onOpenSettings,
   onOpenRack,
   onCycleOrientation,
+  onRequestStartWash,
   onCancelEarlyWash,
   onConfirmStartWash,
 }: {
@@ -227,14 +228,34 @@ export function GameHud({
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 6, pointerEvents: "auto" }}>
+
                 {canRotate && (
                   <button
                     type="button"
                     className="btn-3d btn-white"
                     onClick={onCycleOrientation}
-                    style={{ padding: "5px 13px", fontSize: 13.5 }}
+                    style={{ padding: "5px 11px", fontSize: 13 }}
                   >
-                    ↻ Rotate
+                    ↻
+                  </button>
+                )}
+                {placedCount > 0 && (
+                  <button
+                    type="button"
+                    data-start-wash-all-loaded={leftover === 0 ? "true" : undefined}
+                    className="btn-3d btn-green"
+                    onClick={onRequestStartWash}
+                    style={{
+                      padding: "5px 12px",
+                      fontSize: 13,
+                      whiteSpace: "nowrap",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                    }}
+                  >
+                    <span>▶</span>
+                    <span>{leftover === 0 ? "Wash!" : "Wash"}</span>
                   </button>
                 )}
               </div>

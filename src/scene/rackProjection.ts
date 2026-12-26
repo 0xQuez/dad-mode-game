@@ -227,8 +227,10 @@ export function computeOverheadCameraFit(
   const safeW = Math.max(240, viewportW);
   const safeH = Math.max(240, viewportH);
   const sidePadPx = margins?.sidePadPx ?? Math.max(14, Math.round(safeW * 0.045));
-  const topPadPx = margins?.topPadPx ?? (safeH < 640 ? 92 : 104);
-  const bottomPadPx = margins?.bottomPadPx ?? (safeW < 520 ? 236 : 224);
+  const topPadPx = margins?.topPadPx ?? (safeH < 700 ? 96 : 108);
+  const collapsedTableH = Math.min(258, Math.max(192, safeH - 472));
+  const toggleAndGapsPx = 14 + 36 + 22; // 14px above table + 36px toggle + 22px breathing room below rack
+  const bottomPadPx = margins?.bottomPadPx ?? (safeW < 520 ? collapsedTableH + toggleAndGapsPx : 248);
 
   const halfW = RACK_HALF_W_CM + 0.7;
   const halfD = RACK_HALF_D_CM + 0.7;

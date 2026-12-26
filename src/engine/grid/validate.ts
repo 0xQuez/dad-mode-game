@@ -162,6 +162,53 @@ export function computeProngLiftCm(
   return 0;
 }
 
+
+/**
+ * Compute the physical Y elevation (cm above rack floor) where a dish rests:
+ * - If nested in a host cavity, uses the cavity's seatYCm (e.g. 0 inside hollow saucepan).
+ * - Otherwise takes the max of prong lift and any overlapping flatStackable dish's top height.
+ */
+export function computeDishSeatYCm(
+  fp: FootprintDef,
+  x: number,
+  z: number,
+  rack: RackGridSpec,
+  existing: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+  itemId?: string,
+  hostItemId?: string,
+): number {
+  if (hostItemId) {
+    const hostPl = existing.find((p) => p.itemId === hostItemId);
+    if (hostPl) {
+      const hostItem = itemMap.get(hostPl.itemId);
+      if (hostItem) {
+        const hostFp = getFootprint(hostItem.archetype, hostPl.orientationId);
+        if (hostFp.cavity) return hostFp.cavity.seatYCm;
+      }
+    }
+    return 0;
+  }
+
+  let seatY = computeProngLiftCm(fp, x, z, rack);
+  if (fp.flatStackable) return seatY;
+
+  const myCells = new Set(fp.cells.map((c) => `${x + c.dx},${z + c.dz}`));
+  for (const p of existing) {
+    if (p.rack !== rack.id || p.itemId === itemId || p.hostItemId) continue;
+    const otherItem = itemMap.get(p.itemId);
+    if (!otherItem) continue;
+    const otherFp = getFootprint(otherItem.archetype, p.orientationId);
+    if (!otherFp.flatStackable) continue;
+    for (const oc of otherFp.cells) {
+      if (myCells.has(`${p.x + oc.dx},${p.z + oc.dz}`)) {
+        if (oc.yMaxCm > seatY) seatY = oc.yMaxCm;
+      }
+    }
+  }
+  return seatY;
+}
+
 export function validatePlacement(
   item: DishItem,
   orientationId: string,
@@ -257,62 +304,108 @@ export function validatePlacement(
       }
       resolvedHostId = matchedHost.hostItemId;
       seatYCm = matchedHost.seatYCm;
-    } else if (fp.cavity && overlappingHosts.length <= fp.cavity.maxGuests) {
-      // Case B (order-independent nesting): new item is a host dropping over compatible placed guest(s)
-      const virtualHost: GridPlacement = {
-        itemId: item.id,
-        rack: rack.id,
-        x,
-        z,
-        orientationId,
-      };
-      const virtualExisting: GridPlacement[] = [
-        ...existing.filter((p) => p.itemId !== item.id && !overlappingHosts.some((o) => o.itemId === p.itemId)),
-        virtualHost,
-      ];
-      const acceptedGuests: string[] = [];
-      let allFit = true;
-
-      for (const cand of overlappingHosts) {
-        // Only unnested placed items can be adopted as guests of the newly dropped host
-        if (cand.hostItemId) {
-          allFit = false;
-          break;
-        }
-        const gItem = itemMap.get(cand.itemId)!;
-        const gFp = getFootprint(gItem.archetype, cand.orientationId);
-        const nest = canNestInHost(
-          gItem,
-          gFp,
-          cand.x,
-          cand.z,
-          virtualHost,
-          item,
-          fp,
-          rack,
-          virtualExisting,
-          itemMap,
-        );
-        if (!nest) {
-          allFit = false;
-          break;
-        }
-        acceptedGuests.push(cand.itemId);
-        virtualExisting.push({ ...cand, hostItemId: item.id });
-      }
-
-      if (!allFit || acceptedGuests.length === 0) {
-        return { ok: false, code: "OVERLAP", reason: "Overlaps another dish" };
-      }
-      resolvedNestedGuestIds = acceptedGuests;
     } else {
-      return { ok: false, code: "OVERLAP", reason: "Overlaps another dish" };
+      // Try Case B (order-independent cavity nesting: new item is a host dropping over compatible placed guest(s))
+      let resolvedByHostNest = false;
+      if (fp.cavity && overlappingHosts.length <= fp.cavity.maxGuests) {
+        const virtualHost: GridPlacement = {
+          itemId: item.id,
+          rack: rack.id,
+          x,
+          z,
+          orientationId,
+        };
+        const virtualExisting: GridPlacement[] = [
+          ...existing.filter((p) => !overlappingHosts.some((o) => o.itemId === p.itemId)),
+          virtualHost,
+        ];
+        const acceptedGuests: string[] = [];
+        let allFit = true;
+
+        for (const cand of overlappingHosts) {
+          if (cand.hostItemId) {
+            allFit = false;
+            break;
+          }
+          const gItem = itemMap.get(cand.itemId)!;
+          const gFp = getFootprint(gItem.archetype, cand.orientationId);
+          const nest = canNestInHost(
+            gItem,
+            gFp,
+            cand.x,
+            cand.z,
+            virtualHost,
+            item,
+            fp,
+            rack,
+            virtualExisting,
+            itemMap,
+          );
+          if (!nest) {
+            allFit = false;
+            break;
+          }
+          acceptedGuests.push(cand.itemId);
+          virtualExisting.push({ ...cand, hostItemId: item.id });
+        }
+
+        if (allFit && acceptedGuests.length > 0) {
+          resolvedNestedGuestIds = acceptedGuests;
+          resolvedByHostNest = true;
+        }
+      }
+
+      if (!resolvedByHostNest) {
+        // Case C: stacking a non-flat dish on top of one or more flatStackable items (e.g. bowl or tall glass over spatula)
+        if (
+          !fp.flatStackable &&
+          overlappingHosts.every((o) => {
+            if (o.hostItemId) return false;
+            const oItem = itemMap.get(o.itemId);
+            return Boolean(oItem && getFootprint(oItem.archetype, o.orientationId).flatStackable);
+          })
+        ) {
+          for (const o of overlappingHosts) {
+            const oItem = itemMap.get(o.itemId)!;
+            const oFp = getFootprint(oItem.archetype, o.orientationId);
+            const flatTop = Math.max(...oFp.cells.map((c) => c.yMaxCm));
+            if (flatTop > seatYCm) seatYCm = flatTop;
+          }
+        } else if (
+          // Case D (order-independent): sliding a flatStackable item underneath already-placed non-flat dish(es)
+          fp.flatStackable &&
+          overlappingHosts.every((o) => {
+            if (o.hostItemId) return false;
+            if (existing.some((p) => p.hostItemId === o.itemId)) return false;
+            const oItem = itemMap.get(o.itemId);
+            return Boolean(oItem && !getFootprint(oItem.archetype, o.orientationId).flatStackable);
+          })
+        ) {
+          const myTopCm = Math.max(...fp.cells.map((c) => c.yMaxCm));
+          for (const o of overlappingHosts) {
+            const oItem = itemMap.get(o.itemId)!;
+            const oFp = getFootprint(oItem.archetype, o.orientationId);
+            const liftedSeat = Math.max(computeProngLiftCm(oFp, o.x, o.z, rack), myTopCm);
+            for (const oc of oFp.cells) {
+              const topCm = liftedSeat + oc.yMaxCm;
+              if (topCm > rack.ceilingCm) {
+                return { ok: false, code: "TOO_TALL", reason: "Too tall" };
+              }
+              if (rack.sprayWand && inSprayWandDisk(rack, o.x + oc.dx, o.z + oc.dz) && topCm > rack.sprayWand.maxHeightCm) {
+                return { ok: false, code: "SPRAY_ARM_BLOCKED", reason: "Blocks the spray arm" };
+              }
+            }
+          }
+        } else {
+          return { ok: false, code: "OVERLAP", reason: "Overlaps another dish" };
+        }
+      }
     }
   }
-
   // 5. Height & spray-arm clearance (hard drop block — never a score penalty)
+  const effectiveSeatYCm = resolvedHostId ? seatYCm : Math.max(seatYCm, prongLiftCm);
   for (const c of worldCells) {
-    const topCm = (resolvedHostId ? seatYCm : seatYCm + prongLiftCm) + c.yMaxCm;
+    const topCm = effectiveSeatYCm + c.yMaxCm;
     if (topCm > rack.ceilingCm) {
       return { ok: false, code: "TOO_TALL", reason: "Too tall" };
     }

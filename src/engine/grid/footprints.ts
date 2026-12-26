@@ -312,6 +312,7 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
     {
       archetype: "utensil",
       prongMode: "slot",
+      flatStackable: true,
       orientationId: "flatCrevice_NS",
       label: "Flat · Front-back",
       cells: rectCells(1, 3, 0, 1.5),
@@ -321,6 +322,7 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
     {
       archetype: "utensil",
       prongMode: "slot",
+      flatStackable: true,
       orientationId: "flatCrevice_EW",
       label: "Flat · Across",
       cells: rectCells(3, 1, 0, 1.5),

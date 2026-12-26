@@ -54,26 +54,42 @@ function footprintMask(fp: FootprintDef, x: number, z: number): bigint {
   return m;
 }
 
-/** True if guest item can possibly nest inside host item in at least one orientation pair. */
+/** True if guest item can possibly nest inside host item's cavity OR tuck flat underneath host (0 extra units). */
 function canEverNest(guest: DishItem, host: DishItem): boolean {
   if (guest.id === host.id) return false;
   for (const hfp of FOOTPRINTS[host.archetype]) {
     const cav = hfp.cavity;
-    if (!cav) continue;
-    if (cav.allowedGuests && !cav.allowedGuests.includes(guest.archetype)) continue;
-    const cavSet = new Set(cav.cells.map((c) => `${c.dx},${c.dz}`));
-    for (const gfp of FOOTPRINTS[guest.archetype]) {
-      if (maxHeightCm(gfp) > cav.clearHeightCm) continue;
-      // Try anchoring guest at every cavity cell
-      for (const anchor of cav.cells) {
-        let fits = true;
-        for (const gc of gfp.cells) {
-          if (!cavSet.has(`${anchor.dx + gc.dx},${anchor.dz + gc.dz}`)) {
-            fits = false;
-            break;
+    if (cav && (!cav.allowedGuests || cav.allowedGuests.includes(guest.archetype))) {
+      const cavSet = new Set(cav.cells.map((c) => `${c.dx},${c.dz}`));
+      for (const gfp of FOOTPRINTS[guest.archetype]) {
+        if (maxHeightCm(gfp) > cav.clearHeightCm) continue;
+        for (const anchor of cav.cells) {
+          let fits = true;
+          for (const gc of gfp.cells) {
+            if (!cavSet.has(`${anchor.dx + gc.dx},${anchor.dz + gc.dz}`)) {
+              fits = false;
+              break;
+            }
           }
+          if (fits) return true;
         }
-        if (fits) return true;
+      }
+    }
+    if (!hfp.flatStackable) {
+      const hostSet = new Set(hfp.cells.map((c) => `${c.dx},${c.dz}`));
+      for (const gfp of FOOTPRINTS[guest.archetype]) {
+        if (!gfp.flatStackable) continue;
+        if (!gfp.allowedRacks.some((r) => hfp.allowedRacks.includes(r))) continue;
+        for (const anchor of hfp.cells) {
+          let fits = true;
+          for (const gc of gfp.cells) {
+            if (!hostSet.has(`${anchor.dx + gc.dx},${anchor.dz + gc.dz}`)) {
+              fits = false;
+              break;
+            }
+          }
+          if (fits) return true;
+        }
       }
     }
   }
@@ -94,7 +110,7 @@ function findGuestPlacements(
   if (guests.length === 0) return [];
   const hostFp = getFootprint(hostItem.archetype, hostPlacement.orientationId);
   const cav = hostFp.cavity;
-  if (!cav || guests.length > cav.maxGuests) return null;
+  const hostCellSet = new Set(hostFp.cells.map((c) => `${hostPlacement.x + c.dx},${hostPlacement.z + c.dz}`));
 
   const placed: GridPlacement[] = [hostPlacement];
 
@@ -102,21 +118,42 @@ function findGuestPlacements(
     if (gi === guests.length) return true;
     const g = guests[gi];
     for (const gfp of FOOTPRINTS[g.archetype]) {
-      for (const cell of cav!.cells) {
-        const gx = hostPlacement.x + cell.dx;
-        const gz = hostPlacement.z + cell.dz;
-        const res = validatePlacement(g, gfp.orientationId, rack, gx, gz, placed, itemMap);
-        if (res.ok && res.hostItemId === hostPlacement.itemId) {
-          placed.push({
-            itemId: g.id,
-            rack: rack.id,
-            x: gx,
-            z: gz,
-            orientationId: gfp.orientationId,
-            hostItemId: hostPlacement.itemId,
-          });
-          if (dfs(gi + 1)) return true;
-          placed.pop();
+      if (cav) {
+        for (const cell of cav.cells) {
+          const gx = hostPlacement.x + cell.dx;
+          const gz = hostPlacement.z + cell.dz;
+          const res = validatePlacement(g, gfp.orientationId, rack, gx, gz, placed, itemMap);
+          if (res.ok && res.hostItemId === hostPlacement.itemId) {
+            placed.push({
+              itemId: g.id,
+              rack: rack.id,
+              x: gx,
+              z: gz,
+              orientationId: gfp.orientationId,
+              hostItemId: hostPlacement.itemId,
+            });
+            if (dfs(gi + 1)) return true;
+            placed.pop();
+          }
+        }
+      }
+      if (gfp.flatStackable && !hostFp.flatStackable) {
+        for (const cell of hostFp.cells) {
+          const gx = hostPlacement.x + cell.dx;
+          const gz = hostPlacement.z + cell.dz;
+          if (!gfp.cells.every((gc) => hostCellSet.has(`${gx + gc.dx},${gz + gc.dz}`))) continue;
+          const res = validatePlacement(g, gfp.orientationId, rack, gx, gz, placed, itemMap);
+          if (res.ok && !res.hostItemId) {
+            placed.push({
+              itemId: g.id,
+              rack: rack.id,
+              x: gx,
+              z: gz,
+              orientationId: gfp.orientationId,
+            });
+            if (dfs(gi + 1)) return true;
+            placed.pop();
+          }
         }
       }
     }
@@ -177,7 +214,7 @@ function enumerateAssignments(
           const hostItem = items[c.hostIndex];
           const maxCap = Math.max(
             0,
-            ...FOOTPRINTS[hostItem.archetype].map((f) => f.cavity?.maxGuests ?? 0),
+            ...FOOTPRINTS[hostItem.archetype].map((f) => (f.cavity?.maxGuests ?? 0) + (f.flatStackable ? 0 : 1)),
           );
           if (guestCount[c.hostIndex] > maxCap) return;
         }
@@ -261,7 +298,7 @@ function checkFeasibility(
     const options: HostUnitOption[] = [];
 
     for (const fp of matchingFps) {
-      if (guests.length > 0 && !fp.cavity) continue;
+      if (guests.length > 0 && !fp.cavity && fp.flatStackable) continue;
       for (const rackId of fp.allowedRacks) {
         const rack = racks[rackId];
         for (let z = 0; z < rack.rows; z++) {

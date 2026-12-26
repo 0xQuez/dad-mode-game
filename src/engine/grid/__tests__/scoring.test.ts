@@ -12,16 +12,16 @@ describe("grid scoring formula, bonuses, early-wash penalty & proof", () => {
     const perfect: GridPlacement[] = [
       { itemId: "pot", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown_S" },
       { itemId: "bowl", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown", hostItemId: "pot" },
-      { itemId: "s1", rack: "top", x: 1, z: 2, orientationId: "upright_EW" },
-      { itemId: "s2", rack: "top", x: 1, z: 3, orientationId: "upright_EW" },
-      { itemId: "s3", rack: "top", x: 1, z: 4, orientationId: "upright_EW" },
+      { itemId: "s1", rack: "top", x: 0, z: 2, orientationId: "upright_EW" },
+      { itemId: "s2", rack: "top", x: 0, z: 3, orientationId: "upright_EW" },
+      { itemId: "s3", rack: "top", x: 0, z: 4, orientationId: "upright_EW" },
       { itemId: "spat", rack: "top", x: 0, z: 2, orientationId: "flatCrevice_NS" },
     ];
 
     const score = scoreGridLoad(level1, perfect, opt1);
     expect(score.complete).toBe(true);
-    expect(score.yourUnits).toBe(42);
-    expect(score.optimalUnits).toBe(42);
+    expect(score.yourUnits).toBe(39);
+    expect(score.optimalUnits).toBe(39);
     expect(score.efficiencyPct).toBe(100);
     expect(score.basePoints).toBe(1000);
     expect(score.nestingCount).toBe(1);
@@ -38,7 +38,7 @@ describe("grid scoring formula, bonuses, early-wash penalty & proof", () => {
     expect(score.proof.deltaTips).toHaveLength(0);
   });
 
-  it("scores an unnested load at 89.4% (894 pts, 2 stars) with an actionable nesting tip", () => {
+  it("scores an unnested load at 83.0% (830 pts, 2 stars) with an actionable nesting tip", () => {
     const unnested: GridPlacement[] = [
       { itemId: "pot", rack: "bottom", x: 3, z: 4, orientationId: "upsideDown_S" },
       { itemId: "bowl", rack: "bottom", x: 8, z: 2, orientationId: "upsideDown" },
@@ -50,12 +50,12 @@ describe("grid scoring formula, bonuses, early-wash penalty & proof", () => {
 
     const score = scoreGridLoad(level1, unnested, opt1);
     expect(score.yourUnits).toBe(47);
-    expect(score.efficiencyPct).toBe(89.4);
-    expect(score.basePoints).toBe(894);
+    expect(score.efficiencyPct).toBe(83);
+    expect(score.basePoints).toBe(830);
     expect(score.nestingBonus).toBe(0);
     expect(score.setBonus).toBe(0);
     expect(score.creviceBonus).toBe(0);
-    expect(score.totalPoints).toBe(894);
+    expect(score.totalPoints).toBe(830);
     expect(score.stars).toBe(2);
     expect(score.mathematicallyOptimal).toBe(false);
     expect(score.proof.deltaTips.some((t) => t.includes("Nest it inside"))).toBe(true);

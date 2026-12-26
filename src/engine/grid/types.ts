@@ -60,6 +60,8 @@ export interface FootprintDef {
   readonly prongMode?: "slot" | "hollow" | "restOnTips";
   /** Inner vertical clearance (cm) available to enclose prongs when prongMode === "hollow". */
   readonly hollowInnerHeightCm?: number;
+  /** True for thin flat items (spatula, future knives/tongs) that other dishes may rest on top of if height fits. */
+  readonly flatStackable?: boolean;
   /** Intrinsic physical volume in cm^3 (invariant across poses). */
   readonly volumeCm3: number;
 }

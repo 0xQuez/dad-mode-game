@@ -11,9 +11,9 @@ describe("Level 1 (Sunday Basics) exact optimality proof", () => {
   const level1 = getGridLevel("sunday-basics")!;
   const precomputed = (levelOptima as Record<string, LevelOptimum>)["sunday-basics"];
 
-  it("precomputes A* = 42 units for Level 1", () => {
+  it("precomputes A* = 39 units for Level 1", () => {
     expect(precomputed).toBeDefined();
-    expect(precomputed.optimalUnits).toBe(42);
+    expect(precomputed.optimalUnits).toBe(39);
     expect(precomputed.witness).toHaveLength(level1.items.length);
   });
 
@@ -34,17 +34,17 @@ describe("Level 1 (Sunday Basics) exact optimality proof", () => {
       committed.push(pl);
     }
 
-    expect(countOccupiedUnits(committed, itemMap)).toBe(42);
+    expect(countOccupiedUnits(committed, itemMap)).toBe(39);
   });
 
-  it("proves optimality: solveLevel finds A* = 42 and A* - 1 (41) is UNSAT", () => {
+  it("proves optimality: solveLevel finds A* = 39 and A* - 1 (38) is UNSAT", () => {
     const solved = solveLevel(level1);
     expect(solved.sat).toBe(true);
     if (solved.sat) {
-      expect(solved.optimum.optimalUnits).toBe(42);
+      expect(solved.optimum.optimalUnits).toBe(39);
     }
 
-    const unsat = solveLevel(level1, { maxUnits: 41 });
+    const unsat = solveLevel(level1, { maxUnits: 38 });
     expect(unsat.sat).toBe(false);
   });
 });
