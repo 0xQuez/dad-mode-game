@@ -789,6 +789,7 @@ export function useGridGame(): GridGameState {
       return false;
     },
     [
+      swappingRack,
       selectedItemId,
       itemMap,
       placedIds,
@@ -880,7 +881,7 @@ export function useGridGame(): GridGameState {
       }, 2200);
       return false;
     },
-    [placedIds, itemMap, orientations, racks, activeRack, placements, schedule, vibrate],
+    [swappingRack, placedIds, itemMap, orientations, racks, activeRack, placements, schedule, vibrate],
   );
 
   const pickupPlacedItem = useCallback(
@@ -895,7 +896,7 @@ export function useGridGame(): GridGameState {
       setBlockedFeedback(null);
       setInventoryExpanded(false);
     },
-    [placedIds, placements, vibrate],
+    [swappingRack, placedIds, placements, vibrate],
   );
 
   const beginDragPlacedItem = useCallback(

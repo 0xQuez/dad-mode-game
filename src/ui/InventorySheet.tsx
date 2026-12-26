@@ -710,7 +710,7 @@ export function PinnedDishTray({
                 display: "flex",
                 flexWrap: "nowrap",
                 alignItems: "center",
-                justifyContent: "space-around",
+                justifyContent: groups.length <= 4 ? "space-around" : "flex-start",
                 gap: 4,
                 padding: "2px 2px 4px",
                 overflowX: "auto",

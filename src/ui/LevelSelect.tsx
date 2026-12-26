@@ -173,7 +173,7 @@ export function LevelSelect({
             color: "rgba(255, 255, 255, 0.9)",
           }}
         >
-          Level 1 is ready · more coming soon
+          5 levels · pick any load
         </p>
       </div>
 
