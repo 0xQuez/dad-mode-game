@@ -1,0 +1,150 @@
+import {
+  FOOTPRINTS,
+  getFootprint,
+  validAnchorsFor,
+} from "../engine/grid/index.ts";
+import type {
+  DishItem,
+  GridPlacement,
+  RackGridSpec,
+  ValidAnchor,
+} from "../engine/grid/index.ts";
+import { prongSupportScore } from "./useGridGame.ts";
+
+export type OrientationStatus = "ok" | "noRoom" | "wrongRack";
+
+export interface OrientationOption {
+  readonly orientationId: string;
+  /** Full footprint label, e.g. "Upside down · Handle front". */
+  readonly label: string;
+  /** Short chip caption, e.g. "Handle front". */
+  readonly shortLabel: string;
+  readonly status: OrientationStatus;
+  /** Human reason when status is not "ok". */
+  readonly reason: string | null;
+  readonly validCount: number;
+}
+
+export interface IdleGhostPreview {
+  readonly x: number;
+  readonly z: number;
+  readonly kind: "valid" | "nest" | "crevice" | "invalid";
+  readonly reason: string | null;
+}
+
+/** Short caption for a chip: drop the leading pose phrase when a " · detail" follows. */
+export function shortOrientationLabel(label: string): string {
+  const parts = label.split(" · ");
+  if (parts.length < 2) return label;
+  const detail = parts.slice(1).join(" · ");
+  return detail.charAt(0).toUpperCase() + detail.slice(1);
+}
+
+/**
+ * Every orientation of `item`, in the same order the ↻ button cycles, each tagged
+ * with whether it can be used on the rack that is showing right now.
+ */
+export function orientationOptionsFor(
+  item: DishItem,
+  rack: RackGridSpec,
+  placements: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+): OrientationOption[] {
+  return FOOTPRINTS[item.archetype].map((fp) => {
+    if (!fp.allowedRacks.includes(rack.id)) {
+      return {
+        orientationId: fp.orientationId,
+        label: fp.label,
+        shortLabel: shortOrientationLabel(fp.label),
+        status: "wrongRack" as const,
+        reason: fp.allowedRacks[0] === "bottom" ? "Bottom rack only" : "Top rack only",
+        validCount: 0,
+      };
+    }
+    const anchors = validAnchorsFor(item, fp.orientationId, rack, placements, itemMap);
+    const ok = anchors.length > 0;
+    return {
+      orientationId: fp.orientationId,
+      label: fp.label,
+      shortLabel: shortOrientationLabel(fp.label),
+      status: ok ? ("ok" as const) : ("noRoom" as const),
+      reason: ok ? null : `No room on ${rack.id === "top" ? "Top" : "Bottom"} rack`,
+      validCount: anchors.length,
+    };
+  });
+}
+
+/**
+ * Best spot for the idle ("always-on") ghost of `item` in `orientationId`.
+ * Uses the same ranking as tap-to-place, but never switches orientation: the
+ * ghost must show exactly the orientation the player picked.
+ * Returns an invalid preview (red ghost) with a reason when nothing fits.
+ */
+export function pickIdleGhostPreview(
+  item: DishItem,
+  orientationId: string,
+  rack: RackGridSpec,
+  placements: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+): IdleGhostPreview {
+  const fp = getFootprint(item.archetype, orientationId);
+  const anchors = fp.allowedRacks.includes(rack.id)
+    ? validAnchorsFor(item, orientationId, rack, placements, itemMap)
+    : [];
+
+  if (anchors.length > 0) {
+    const best = rankAnchors(item, orientationId, rack, anchors);
+    return {
+      x: best.x,
+      z: best.z,
+      kind: best.hostItemId || best.nestedGuestIds?.length ? "nest" : best.isCrevice ? "crevice" : "valid",
+      reason: null,
+    };
+  }
+
+  // Nothing fits: park a red ghost near the rack middle and explain why.
+  const minDx = Math.min(...fp.cells.map((c) => c.dx));
+  const maxDx = Math.max(...fp.cells.map((c) => c.dx));
+  const minDz = Math.min(...fp.cells.map((c) => c.dz));
+  const maxDz = Math.max(...fp.cells.map((c) => c.dz));
+  const x = Math.max(-minDx, Math.min(rack.cols - 1 - maxDx, Math.round(rack.cols / 2 - (minDx + maxDx + 1) / 2)));
+  const z = Math.max(-minDz, Math.min(rack.rows - 1 - maxDz, Math.round(rack.rows / 2 - (minDz + maxDz + 1) / 2)));
+  const wrongRack = !fp.allowedRacks.includes(rack.id);
+  const reason = wrongRack
+    ? fp.allowedRacks[0] === "bottom"
+      ? "Bottom rack only"
+      : "Top rack only"
+    : `No room on ${rack.id === "top" ? "Top" : "Bottom"} rack`;
+  return { x, z, kind: "invalid", reason };
+}
+
+function rankAnchors(
+  item: DishItem,
+  orientationId: string,
+  rack: RackGridSpec,
+  anchors: readonly ValidAnchor[],
+): ValidAnchor {
+  const isPlate = item.archetype === "smallPlate" || item.archetype === "dinnerPlate";
+  const plain = anchors.filter((a) => !a.hostItemId && !a.nestedGuestIds?.length);
+  if (isPlate && plain.length > 0) {
+    const fp = getFootprint(item.archetype, orientationId);
+    const minDx = Math.min(...fp.cells.map((c) => c.dx));
+    const maxDx = Math.max(...fp.cells.map((c) => c.dx));
+    const centerOffsetX = (minDx + maxDx + 1) / 2;
+    return [...plain].sort((a, b) => {
+      const sa = prongSupportScore(item.archetype, orientationId, a.x, a.z, rack);
+      const sb = prongSupportScore(item.archetype, orientationId, b.x, b.z, rack);
+      if (sa !== sb) return sb - sa;
+      if (a.z !== b.z) return a.z - b.z;
+      const da = Math.abs(a.x + centerOffsetX - rack.cols / 2);
+      const db = Math.abs(b.x + centerOffsetX - rack.cols / 2);
+      if (Math.abs(da - db) > 0.01) return da - db;
+      return a.x - b.x;
+    })[0];
+  }
+  const sorted = [...anchors].sort((a, b) => (a.z !== b.z ? a.z - b.z : a.x - b.x));
+  return plain[0] ?? sorted[0];
+}
+
+/** Milliseconds a table dish must be held (without moving) to select it instead of placing it. */
+export const LONG_PRESS_MS = 350;

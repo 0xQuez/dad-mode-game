@@ -443,6 +443,9 @@ export interface GridGameState {
   swapRack: () => void;
   selectItem: (itemId: string | null) => void;
   cycleSelectedOrientation: () => void;
+  setSelectedOrientation: (orientationId: string) => void;
+  selectInventoryItem: (itemId: string) => void;
+  clearSelection: () => void;
   setInventoryExpanded: (expanded: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   updateSettings: (patch: Partial<GridGameSettings>) => void;
@@ -715,6 +718,51 @@ export function useGridGame(): GridGameState {
     setOrientations((prev) => ({ ...prev, [selectedItem.id]: next }));
     setBlockedFeedback(null);
   }, [selectedItem, orientations, vibrate]);
+
+  /** Pick one orientation of the selected dish directly (orientation chip tap or number key). */
+  const setSelectedOrientation = useCallback(
+    (orientationId: string) => {
+      if (!selectedItem) return;
+      if (!FOOTPRINTS[selectedItem.archetype].some((f) => f.orientationId === orientationId)) return;
+      const current = orientations[selectedItem.id] ?? defaultOrientationId(selectedItem.archetype);
+      if (current === orientationId) return;
+      sfx.playClick();
+      vibrate(10);
+      setOrientations((prev) => ({ ...prev, [selectedItem.id]: orientationId }));
+      setBlockedFeedback(null);
+    },
+    [selectedItem, orientations, vibrate],
+  );
+
+  /**
+   * Long-press on a Dirty Dishes table dish: select it without placing it, so the
+   * player can choose an orientation first. A plain tap still auto-places.
+   */
+  const selectInventoryItem = useCallback(
+    (itemId: string) => {
+      if (swappingRack || placedIds.has(itemId)) return;
+      const item = itemMap.get(itemId);
+      if (!item) return;
+      if (item.archetype === "smallPlate" || item.archetype === "dinnerPlate") {
+        const aligned = preferredOrientationForRack(item.archetype, activeRack);
+        setOrientations((prev) => (prev[itemId] === aligned ? prev : { ...prev, [itemId]: aligned }));
+      }
+      sfx.playClick();
+      vibrate(12);
+      setSelectedItemId(itemId);
+      setBlockedFeedback(null);
+      setHoverCell(null);
+    },
+    [swappingRack, placedIds, itemMap, activeRack, vibrate],
+  );
+
+  /** Put the selected dish back down without placing it (✕ on the orientation panel, or Esc). */
+  const clearSelection = useCallback(() => {
+    sfx.playClick();
+    setSelectedItemId(null);
+    setBlockedFeedback(null);
+    setHoverCell(null);
+  }, []);
 
   const updateSettings = useCallback((patch: Partial<GridGameSettings>) => {
     sfx.playClick();
@@ -1197,6 +1245,9 @@ export function useGridGame(): GridGameState {
     swapRack,
     selectItem,
     cycleSelectedOrientation,
+    setSelectedOrientation,
+    selectInventoryItem,
+    clearSelection,
     setInventoryExpanded,
     setSettingsOpen,
     updateSettings,
