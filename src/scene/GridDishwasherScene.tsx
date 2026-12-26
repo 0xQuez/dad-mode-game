@@ -1202,7 +1202,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
         <WireRack
           spec={racks.top}
           coveredPostKeys={coveredPostKeysByRack.top}
-          withSprayArmUnder={!isOverhead}
+          withSprayArmUnder
           spinningSprayArm={isWashing}
         >
           {renderPlacedDishes("top")}
