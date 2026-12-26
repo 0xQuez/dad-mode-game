@@ -451,3 +451,238 @@ button:focus-visible {
     opacity: 1;
   }
 }
+
+/* ---------- Orientation chip panel (selected dish) ---------- */
+.orient-panel {
+  position: fixed;
+  z-index: 26;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 20px);
+  max-width: 440px;
+  /* Sit over the top of the wooden table; dishes peek out below. */
+  bottom: calc(clamp(192px, calc(100svh - 472px), 258px) - 118px);
+  padding: 8px 10px 8px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 5px 0 rgba(190, 212, 216, 0.95), 0 10px 24px rgba(15, 58, 56, 0.22);
+  font-family: var(--font-display);
+  color: var(--ink);
+  pointer-events: auto;
+  animation: orientSlideUp 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@keyframes orientSlideUp {
+  from { opacity: 0; transform: translate(-50%, 28px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.orient-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 4px;
+}
+.orient-panel-title {
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.orient-panel-sub {
+  font-weight: 700;
+  color: #4d6a70;
+  font-size: 12.5px;
+}
+.orient-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #eef4f5;
+  color: #4d6a70;
+  font-size: 13px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.orient-chip-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+}
+.orient-chip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  min-width: 0;
+  flex: 0 1 64px;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.orient-chip-art {
+  position: relative;
+  width: 58px;
+  height: 54px;
+  border-radius: 14px;
+  background: #fffaf0;
+  border: 2.5px solid #d6e2e4;
+  box-shadow: 0 3px 0 #d6e2e4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  transition: transform 110ms ease;
+}
+.orient-chip:active .orient-chip-art { transform: translateY(2px); }
+.orient-chip-art img {
+  width: 52px;
+  height: 50px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.orient-chip-loading {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #e5eef0;
+}
+.orient-chip.is-current .orient-chip-art {
+  background: #fff4d6;
+  border-color: #c48414;
+  box-shadow: 0 4px 0 #c48414, 0 0 0 3px rgba(246, 185, 59, 0.45);
+}
+.orient-chip.is-dimmed .orient-chip-art {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+.orient-chip-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  margin-top: 3px;
+  max-width: 66px;
+}
+.orient-chip.is-dimmed .orient-chip-label { color: #8a9a9e; }
+.orient-chip-reason {
+  font-size: 9px;
+  font-weight: 700;
+  color: #b8432f;
+  line-height: 1.1;
+  text-align: center;
+}
+.orient-chip-badge {
+  position: absolute;
+  top: -7px;
+  right: -6px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  border: 2px solid #fff;
+}
+.badge-noroom { background: #e2544a; }
+.badge-rack { background: #5a6ec8; }
+.orient-chip-key { display: none; }
+.orient-rotate {
+  align-self: center;
+  width: 42px;
+  height: 42px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f7f8 100%);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 800;
+  box-shadow: 0 4px 0 var(--white-lip), 0 6px 14px rgba(15, 58, 56, 0.18);
+  flex-shrink: 0;
+}
+.orient-rotate:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--white-lip); }
+.orient-keys-hint { display: none; }
+
+.orient-ghost-reason {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  top: 17%;
+  pointer-events: none;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(234, 91, 69, 0.95);
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  box-shadow: 0 3px 0 rgba(140, 40, 28, 0.6);
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .orient-panel {
+    left: auto;
+    right: max(16px, calc(50% - 690px));
+    top: 150px;
+    bottom: auto;
+    transform: none;
+    width: 176px;
+    max-width: 176px;
+    padding: 12px 12px 10px;
+    animation: orientSlideIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @keyframes orientSlideIn {
+    from { opacity: 0; transform: translateX(24px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .orient-panel-head { flex-direction: row; }
+  .orient-panel-title { white-space: normal; text-align: left; }
+  .orient-panel-sub { display: block; }
+  .orient-chip-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .orient-chip { flex: none; flex-direction: column; }
+  .orient-chip-art { width: 100%; height: 70px; }
+  .orient-chip-art img { width: 100%; height: 66px; }
+  .orient-chip-label { max-width: none; font-size: 12px; }
+  .orient-chip-key {
+    display: flex;
+    position: absolute;
+    left: -6px;
+    top: -7px;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    align-items: center;
+    justify-content: center;
+    background: #17343a;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    border: 2px solid #fff;
+  }
+  .orient-rotate { margin: 2px auto 0; }
+  .orient-keys-hint {
+    display: block;
+    margin: 8px 0 0;
+    text-align: center;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #4d6a70;
+  }
+}
+
+.table-dish-btn {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

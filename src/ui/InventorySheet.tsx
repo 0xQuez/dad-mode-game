@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LONG_PRESS_MS } from "../state/orientationOptions";
 import { DRAG_THRESHOLD_PX, exceededDragThreshold } from "../state/useGridGame.ts";
 import type { DishItem, GridPlacement, RackId } from "../engine/grid/types.ts";
 import { DishIcon } from "./DishIcon.tsx";
@@ -250,6 +251,10 @@ interface PinnedDishTrayProps {
   hoverCell: { x: number; z: number } | null;
   onTapPlaceItem: (itemId: string) => void;
   onStartDrag: (itemId: string) => void;
+  /** Long-press: select the dish without placing it, to choose its orientation first. */
+  onLongPressItem?: (itemId: string) => void;
+  /** Dish currently selected for orientation (picked up or long-pressed). */
+  selectedItemId?: string | null;
   swappingRack?: boolean;
   onSwapRack: () => void;
   onRequestStartWash: () => void;
@@ -351,6 +356,7 @@ export function PinnedDishTray({
   swappingRack = false,
   onTapPlaceItem,
   onStartDrag,
+  onLongPressItem,
   onSwapRack,
   onRequestStartWash,
 }: PinnedDishTrayProps) {
@@ -360,14 +366,28 @@ export function PinnedDishTray({
 
   const [tableExpanded, setTableExpanded] = useState(false);
 
+  const longPressRef = useRef<{ itemId: string; timer: number } | null>(null);
+  const cancelLongPress = () => {
+    if (longPressRef.current) {
+      window.clearTimeout(longPressRef.current.timer);
+      longPressRef.current = null;
+    }
+  };
+  const onLongPressItemRef = useRef(onLongPressItem);
+  useEffect(() => {
+    onLongPressItemRef.current = onLongPressItem;
+  }, [onLongPressItem]);
   const pendingDragRef = useRef<{
     itemId: string;
     startX: number;
     startY: number;
+    downAt: number;
     triggered: boolean;
+    longPressed: boolean;
   } | null>(null);
   const tableSwipeRef = useRef<{ startY: number; handled: boolean } | null>(null);
   const suppressNextClickRef = useRef(false);
+  const suppressResetTimerRef = useRef<number | null>(null);
   const [floatingPos, setFloatingPos] = useState<{ x: number; y: number } | null>(null);
 
   const draggedItem =
@@ -379,6 +399,14 @@ export function PinnedDishTray({
     const onMove = (e: PointerEvent) => {
       const p = pendingDragRef.current;
       if (p) {
+        if (
+          !p.triggered &&
+          longPressRef.current &&
+          exceededDragThreshold(p.startX, p.startY, e.clientX, e.clientY, DRAG_THRESHOLD_PX)
+        ) {
+          // Moved past the drag threshold before the hold matured: this is a drag, not a long-press.
+          cancelLongPress();
+        }
         if (!p.triggered && exceededDragThreshold(p.startX, p.startY, e.clientX, e.clientY, DRAG_THRESHOLD_PX)) {
           p.triggered = true;
           suppressNextClickRef.current = true;
@@ -403,13 +431,31 @@ export function PinnedDishTray({
         }
       }
     };
-    const onEnd = () => {
+    const onEnd = (e: PointerEvent) => {
+      const p = pendingDragRef.current;
+      cancelLongPress();
       pendingDragRef.current = null;
       tableSwipeRef.current = null;
       setFloatingPos(null);
-      window.setTimeout(() => {
-        suppressNextClickRef.current = false;
-      }, 60);
+      if (p && !p.triggered && !p.longPressed && performance.now() - p.downAt >= LONG_PRESS_MS) {
+        // Under heavy main-thread load (e.g. WebGL rendering), pointerup can arrive
+        // before the overdue setTimeout callback fires. Treat any hold >= LONG_PRESS_MS
+        // as a long-press so releasing it never falls through to tap-to-place.
+        p.longPressed = true;
+        suppressNextClickRef.current = true;
+        if (e.type === "pointerup") {
+          onLongPressItemRef.current?.(p.itemId);
+        }
+      }
+      if (suppressNextClickRef.current) {
+        if (suppressResetTimerRef.current !== null) {
+          window.clearTimeout(suppressResetTimerRef.current);
+        }
+        suppressResetTimerRef.current = window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+          suppressResetTimerRef.current = null;
+        }, 500);
+      }
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerup", onEnd);
@@ -418,21 +464,55 @@ export function PinnedDishTray({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onEnd);
       window.removeEventListener("pointercancel", onEnd);
+      if (suppressResetTimerRef.current !== null) {
+        window.clearTimeout(suppressResetTimerRef.current);
+        suppressResetTimerRef.current = null;
+      }
     };
   }, [onStartDrag]);
 
   const handleDishPointerDown = (itemId: string, e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
+    cancelLongPress();
+    if (suppressResetTimerRef.current !== null) {
+      window.clearTimeout(suppressResetTimerRef.current);
+      suppressResetTimerRef.current = null;
+    }
+    suppressNextClickRef.current = false;
+    const downAt = performance.now();
+    if (onLongPressItem) {
+      const timer = window.setTimeout(() => {
+        longPressRef.current = null;
+        const p = pendingDragRef.current;
+        if (!p || p.triggered || p.longPressed || p.itemId !== itemId) return;
+        // Held still long enough: select without placing. Swallow the click that follows release.
+        // Keep the pending press so that if the finger then moves past the drag
+        // threshold, it still turns into a normal drag.
+        p.longPressed = true;
+        suppressNextClickRef.current = true;
+        onLongPressItemRef.current?.(itemId);
+      }, LONG_PRESS_MS);
+      longPressRef.current = { itemId, timer };
+    }
     pendingDragRef.current = {
       itemId,
       startX: e.clientX,
       startY: e.clientY,
+      downAt,
       triggered: false,
+      longPressed: false,
     };
   };
 
   const handleDishClick = (itemId: string) => {
-    if (suppressNextClickRef.current) return;
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      if (suppressResetTimerRef.current !== null) {
+        window.clearTimeout(suppressResetTimerRef.current);
+        suppressResetTimerRef.current = null;
+      }
+      return;
+    }
     onTapPlaceItem(itemId);
   };
 
@@ -653,6 +733,8 @@ export function PinnedDishTray({
                     data-tray-group={item.archetype}
                     data-wrong-rack={wrongRack ? "true" : "false"}
                     aria-label={`${label}${groupCount > 1 ? ` ${indexInGroup} of ${groupCount}` : ""}${wrongRack ? ", Bottom only" : ""}`}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="table-dish-btn"
                     onPointerDown={(e) => handleDishPointerDown(item.id, e)}
                     onClick={() => handleDishClick(item.id)}
                     style={{
@@ -735,6 +817,8 @@ export function PinnedDishTray({
                     data-tray-count={group.count}
                     data-wrong-rack={wrongRack ? "true" : "false"}
                     aria-label={`${group.label}, ${group.count} left${wrongRack ? ", Bottom only" : ""}`}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="table-dish-btn"
                     onPointerDown={(e) => handleDishPointerDown(nextItem.id, e)}
                     onClick={() => handleDishClick(nextItem.id)}
                     style={{
