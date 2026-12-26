@@ -69,6 +69,16 @@ export interface GridDishwasherSceneProps {
 
 const RACK_PULL_OUT_Z = 52;
 
+// Scratch vectors reused by the per-frame camera rig so useFrame allocates nothing.
+const SCRATCH_START_POS = new THREE.Vector3();
+const SCRATCH_START_TARGET = new THREE.Vector3();
+const SCRATCH_END_POS = new THREE.Vector3();
+const SCRATCH_END_TARGET = new THREE.Vector3();
+const SCRATCH_MID_POS = new THREE.Vector3();
+const SCRATCH_MID_TARGET = new THREE.Vector3();
+const SCRATCH_DESIRED_POS = new THREE.Vector3();
+const SCRATCH_DESIRED_TARGET = new THREE.Vector3();
+
 /** Wire rack geometry + prongs snapped strictly to 4 cm cell borders + folded prongs + silverware basket. */
 function WireRack({
   spec,
@@ -503,10 +513,10 @@ function SceneContent(props: GridDishwasherSceneProps) {
         TOP_FLOOR_Y,
         RACK_PULL_OUT_Z,
       );
-      const startPos = new THREE.Vector3(0, 122, 84);
-      const startTarget = new THREE.Vector3(0, 26, 32);
-      const endPos = new THREE.Vector3(...overheadFit.pos);
-      const endTarget = new THREE.Vector3(...overheadFit.target);
+      const startPos = SCRATCH_START_POS.set(0, 122, 84);
+      const startTarget = SCRATCH_START_TARGET.set(0, 26, 32);
+      const endPos = SCRATCH_END_POS.set(...overheadFit.pos);
+      const endTarget = SCRATCH_END_TARGET.set(...overheadFit.target);
 
       if (topRackRef.current) {
         topRackRef.current.position.z = THREE.MathUtils.lerp(4, RACK_PULL_OUT_Z, easeOut);
@@ -532,8 +542,8 @@ function SceneContent(props: GridDishwasherSceneProps) {
 
       const fromFit = computeOverheadCameraFit(size.width, size.height, 40, overheadAngle, rackFloorY(from), RACK_PULL_OUT_Z);
       const toFit = computeOverheadCameraFit(size.width, size.height, 40, overheadAngle, rackFloorY(to), RACK_PULL_OUT_Z);
-      const midPos = new THREE.Vector3(0, 124, 88);
-      const midTarget = new THREE.Vector3(0, 22, 34);
+      const midPos = SCRATCH_MID_POS.set(0, 124, 88);
+      const midTarget = SCRATCH_MID_TARGET.set(0, 22, 34);
 
       const fromRef = from === "top" ? topRackRef.current : bottomRackRef.current;
       const toRef = to === "top" ? topRackRef.current : bottomRackRef.current;
@@ -552,8 +562,8 @@ function SceneContent(props: GridDishwasherSceneProps) {
         const camE = s * s * (3 - 2 * s);
         if (fromRef) fromRef.position.z = 4;
         if (toRef) toRef.position.z = THREE.MathUtils.lerp(4, RACK_PULL_OUT_Z, e);
-        const endPos = new THREE.Vector3(...toFit.pos);
-        const endTarget = new THREE.Vector3(...toFit.target);
+        const endPos = SCRATCH_END_POS.set(...toFit.pos);
+        const endTarget = SCRATCH_END_TARGET.set(...toFit.target);
         camera.position.copy(midPos).lerp(endPos, camE);
         lookTargetRef.current.copy(midTarget).lerp(endTarget, camE);
         camera.lookAt(lookTargetRef.current);
@@ -580,8 +590,8 @@ function SceneContent(props: GridDishwasherSceneProps) {
     const aspect = size.width / Math.max(1, size.height);
     const portraitScale = aspect < 0.72 ? 0.72 / Math.max(0.42, aspect) : 1.0;
 
-    const desiredPos = new THREE.Vector3();
-    const desiredTarget = new THREE.Vector3();
+    const desiredPos = SCRATCH_DESIRED_POS;
+    const desiredTarget = SCRATCH_DESIRED_TARGET;
 
     if (isOverhead) {
       const fy = rackFloorY(activeRack);
@@ -602,10 +612,10 @@ function SceneContent(props: GridDishwasherSceneProps) {
       const topPad = size.height < 600 ? 86 : 108;
       const bottomPad = 124;
       const fit = computeFrontCameraFit(size.width, size.height, 40, topPad, bottomPad);
-      const startPos = new THREE.Vector3(0, 34, 126 * portraitScale);
-      const startTarget = new THREE.Vector3(0, 31, 10);
-      const endPos = new THREE.Vector3(...fit.pos);
-      const endTarget = new THREE.Vector3(...fit.target);
+      const startPos = SCRATCH_START_POS.set(0, 34, 126 * portraitScale);
+      const startTarget = SCRATCH_START_TARGET.set(0, 31, 10);
+      const endPos = SCRATCH_END_POS.set(...fit.pos);
+      const endTarget = SCRATCH_END_TARGET.set(...fit.target);
       desiredPos.copy(startPos).lerp(endPos, transitionSample.diveProgress);
       desiredTarget.copy(startTarget).lerp(endTarget, transitionSample.diveProgress);
       if ("fov" in camera) {
