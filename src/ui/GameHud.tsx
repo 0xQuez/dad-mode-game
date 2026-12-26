@@ -143,21 +143,38 @@ export function GameHud({
                   {levelName}
                 </span>
               </div>
-              {/* Progress Dots */}
-              <div style={{ display: "flex", gap: 3, flexShrink: 0 }} aria-label={`${placedCount} of ${totalItems} dishes loaded`}>
-                {Array.from({ length: totalItems }).map((_, i) => (
-                  <span
-                    key={i}
-                    style={{
-                      width: 7.5,
-                      height: 7.5,
-                      borderRadius: "50%",
-                      background: i < placedCount ? "#58c459" : "#cfdbe0",
-                      border: i < placedCount ? "1.5px solid #359337" : "none",
-                    }}
-                  />
-                ))}
-              </div>
+              {/* Progress Dots (compact counter when > 8 dishes so level name stays readable) */}
+              {totalItems > 8 ? (
+                <span
+                  aria-label={`${placedCount} of ${totalItems} dishes loaded`}
+                  style={{
+                    flexShrink: 0,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    background: placedCount === totalItems ? "#58c459" : "#e5f0f2",
+                    color: placedCount === totalItems ? "#ffffff" : "#17343a",
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                >
+                  {placedCount}/{totalItems}
+                </span>
+              ) : (
+                <div style={{ display: "flex", gap: 3, flexShrink: 0 }} aria-label={`${placedCount} of ${totalItems} dishes loaded`}>
+                  {Array.from({ length: totalItems }).map((_, i) => (
+                    <span
+                      key={i}
+                      style={{
+                        width: 7.5,
+                        height: 7.5,
+                        borderRadius: "50%",
+                        background: i < placedCount ? "#58c459" : "#cfdbe0",
+                        border: i < placedCount ? "1.5px solid #359337" : "none",
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
 
             {isOverhead && (
