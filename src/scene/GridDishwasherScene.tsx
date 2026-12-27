@@ -1324,7 +1324,7 @@ export function GridDishwasherScene(props: GridDishwasherSceneProps) {
         frameloop="demand"
         dpr={[1, 1.5]}
         camera={{ fov: 40, near: 1, far: 450, position: [0, 44, 118] }}
-        gl={{ antialias: true, powerPreference: "high-performance" }}
+        gl={{ antialias: true, powerPreference: "default" }}
       >
         <InvalidateOnCommit />
         <SceneContent {...props} />
