@@ -26,7 +26,7 @@ import type {
   ValidAnchor,
 } from "../engine/grid/index.ts";
 import * as sfx from "../audio/sfx.ts";
-import { pickIdleGhostPreview } from "./orientationOptions.ts";
+import { pickIdleGhostPreview, placementAtAnchor } from "./orientationOptions.ts";
 
 export type GamePhase =
   | "start"
@@ -458,6 +458,12 @@ export interface GridGameState {
    */
   editAnchor: { itemId: string; x: number; z: number } | null;
   setEditAnchor: (cell: { x: number; z: number } | null) => void;
+  /**
+   * "Set" on the orientation panel: place the selected dish exactly at its edit anchor
+   * in the current orientation, then close the panel. Returns false (and changes nothing)
+   * when that spot is invalid for the current orientation.
+   */
+  commitEditPlacement: () => boolean;
   setDraggingItemId: (itemId: string | null) => void;
   beginDragPlacedItem: (itemId: string) => void;
   beginDragInventoryItem: (itemId: string) => void;
@@ -794,6 +800,32 @@ export function useGridGame(): GridGameState {
     },
     [selectedItemId],
   );
+
+  const commitEditPlacement = useCallback((): boolean => {
+    if (swappingRack || !selectedItemId) return false;
+    const item = itemMap.get(selectedItemId);
+    if (!item || placedIds.has(item.id)) return false;
+    const orientId = orientations[item.id] ?? defaultOrientationId(item.archetype);
+    const anchor = editAnchor && editAnchor.itemId === item.id ? editAnchor : null;
+    const result = placementAtAnchor(item, orientId, racks[activeRack], anchor, placements, itemMap);
+    if (!result) return false;
+    // Same bookkeeping as a normal placement: undo snapshot, nesting adoption, sound, haptics.
+    const adoptedSet = result.nestedGuestIds.length ? new Set(result.nestedGuestIds) : null;
+    const basePlacements = adoptedSet
+      ? placements.map((p) => (adoptedSet.has(p.itemId) ? { ...p, hostItemId: item.id } : p))
+      : placements;
+    setUndoStack((prev) => [...prev, placements]);
+    setPlacements([...basePlacements, result.placement]);
+    setSelectedItemId(null);
+    setEditAnchorState(null);
+    setBlockedFeedback(null);
+    setHoverCell(null);
+    setDraggingItemId(null);
+    if (result.placement.hostItemId || result.nestedGuestIds.length) sfx.playNest();
+    else sfx.playPlace(item.archetype === "saucepan");
+    vibrate(15);
+    return true;
+  }, [swappingRack, selectedItemId, itemMap, placedIds, orientations, editAnchor, racks, activeRack, placements, vibrate]);
 
   const clearSelection = useCallback(() => {
     sfx.playClick();
@@ -1290,6 +1322,7 @@ export function useGridGame(): GridGameState {
     tickOrientationSnap,
     editAnchor,
     setEditAnchor,
+    commitEditPlacement,
     selectInventoryItem,
     clearSelection,
     setInventoryExpanded,

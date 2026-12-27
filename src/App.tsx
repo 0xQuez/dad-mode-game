@@ -82,7 +82,8 @@ export default function App() {
     );
   }, [orientationActive, game.selectedItem, game.selectedOrientationId, game.racks, game.activeRack, game.placements, game.itemMap, game.editAnchor]);
 
-  const { cycleSelectedOrientation, setSelectedOrientation, clearSelection, selectedItem, selectedOrientationId } = game;
+  const { cycleSelectedOrientation, setSelectedOrientation, clearSelection, commitEditPlacement, selectedItem, selectedOrientationId } = game;
+  const canSetOrientation = Boolean(idlePreview && idlePreview.kind !== "invalid");
   useEffect(() => {
     if (!orientationActive || !selectedItem) return;
     const onKey = (e: KeyboardEvent) => {
@@ -97,6 +98,13 @@ export default function App() {
         clearSelection();
         return;
       }
+      if (e.key === "Enter") {
+        // A focused button (Set or ✕) handles its own Enter; otherwise Enter means Set.
+        if (target && target.closest("button, a, [role=button]")) return;
+        e.preventDefault();
+        commitEditPlacement();
+        return;
+      }
       if (/^[1-6]$/.test(e.key)) {
         const fp = FOOTPRINTS[selectedItem.archetype][Number(e.key) - 1];
         if (fp) {
@@ -107,7 +115,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [orientationActive, selectedItem, selectedOrientationId, cycleSelectedOrientation, setSelectedOrientation, clearSelection]);
+  }, [orientationActive, selectedItem, selectedOrientationId, cycleSelectedOrientation, setSelectedOrientation, clearSelection, commitEditPlacement]);
 
   const show3D =
     game.phase === "start" ||
@@ -278,6 +286,8 @@ export default function App() {
           onPick={game.setSelectedOrientation}
           onSnap={game.tickOrientationSnap}
           onClose={game.clearSelection}
+          onSet={game.commitEditPlacement}
+          canSet={canSetOrientation}
         />
       )}
       {orientationActive && idlePreview && (

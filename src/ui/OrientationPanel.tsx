@@ -21,6 +21,10 @@ interface OrientationPanelProps {
   /** Light tick when the wheel settles on an item. */
   onSnap?: () => void;
   onClose: () => void;
+  /** "Set": place the dish at its current spot in the centered orientation and close the panel. */
+  onSet: () => void;
+  /** False when the centered orientation doesn't fit where the dish sits: Set is shown disabled. */
+  canSet: boolean;
 }
 
 function prefersReducedMotion(): boolean {
@@ -81,7 +85,8 @@ function WheelItem({
  * Orientation picker for the selected dish: a horizontal, looping scroll wheel.
  * Whatever sits in the middle is the active orientation. Swipe, drag, trackpad,
  * mouse wheel, tapping a side item, or the arrow keys / R move it.
- * Mobile: floats over the top of the Dirty Dishes table. Desktop (≥ 1024px): side panel.
+ * Mobile: floats over the Dirty Dishes table, covering it. Desktop (≥ 1024px): side panel.
+ * The "Set" button applies the centered orientation at the dish's current spot.
  */
 export function OrientationPanel({
   item,
@@ -90,6 +95,8 @@ export function OrientationPanel({
   onPick,
   onSnap,
   onClose,
+  onSet,
+  canSet,
 }: OrientationPanelProps) {
   const n = options.length;
   const single = n <= 1;
@@ -471,23 +478,15 @@ export function OrientationPanel({
       data-orient-active={centerOption?.orientationId ?? ""}
       aria-label={`${item.label} orientation`}
     >
-      <header className="orient-panel-head">
-        <span className="orient-panel-title">
-          {item.label}
-          <span className="orient-panel-sub">
-            {single ? ` · ${centerOption?.label ?? ""}` : " · swipe to turn"}
-          </span>
-        </span>
-        <button
-          type="button"
-          className="orient-close"
-          aria-label="Put dish back without placing"
-          data-orient-close="true"
-          onClick={onClose}
-        >
-          ✕
-        </button>
-      </header>
+      <button
+        type="button"
+        className="orient-close"
+        aria-label="Cancel and put dish back without placing"
+        data-orient-close="true"
+        onClick={onClose}
+      >
+        ✕
+      </button>
       <div className="orient-wheel-stage">
         {!single && <span className="orient-wheel-marker" aria-hidden="true" />}
         <div
@@ -541,6 +540,18 @@ export function OrientationPanel({
           </span>
         )}
       </div>
+      <button
+        type="button"
+        className="btn-3d btn-green orient-set"
+        data-orient-set="true"
+        disabled={!canSet}
+        aria-disabled={!canSet}
+        onClick={() => {
+          if (canSet) onSet();
+        }}
+      >
+        Set
+      </button>
       {!single && <p className="orient-keys-hint">Arrow keys or R to turn · 1–{n} to jump</p>}
     </section>
   );

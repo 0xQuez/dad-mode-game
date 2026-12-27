@@ -460,9 +460,9 @@ button:focus-visible {
   transform: translateX(-50%);
   width: calc(100% - 20px);
   max-width: 440px;
-  /* Sit over the top of the wooden table; dishes peek out below. */
-  bottom: calc(clamp(192px, calc(100svh - 472px), 258px) - 136px);
-  padding: 6px 0 6px;
+  /* Sit low over the wooden table and cover it, so no table dishes peek out below. */
+  bottom: max(10px, env(safe-area-inset-bottom));
+  padding: 8px 0 12px;
   border-radius: 22px;
   /* Fully opaque so nothing on the table (title, handle) can show through. */
   background: #ffffff;
@@ -500,8 +500,12 @@ button:focus-visible {
   font-size: 12.5px;
 }
 .orient-close {
-  width: 26px;
-  height: 26px;
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: #eef4f5;
   color: #4d6a70;
@@ -669,6 +673,21 @@ button:focus-visible {
 }
 .badge-noroom { background: #e2544a; }
 .badge-rack { background: #5a6ec8; }
+.orient-set {
+  display: flex;
+  width: calc(100% - 28px);
+  margin: 8px auto 0;
+  min-height: 46px;
+  padding: 8px 18px;
+  font-size: 19px;
+  letter-spacing: 0.3px;
+}
+.orient-set:disabled {
+  background: linear-gradient(180deg, #d5dee0 0%, #bcc9cc 100%);
+  color: #f4f8f8;
+  box-shadow: 0 4px 0 #9aa9ac;
+  cursor: not-allowed;
+}
 .orient-chip-key { display: none; }
 .orient-keys-hint { display: none; }
 
@@ -698,16 +717,13 @@ button:focus-visible {
     transform: none;
     width: 300px;
     max-width: 300px;
-    padding: 12px 0 10px;
+    padding: 30px 0 12px;
     animation: orientSlideIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   @keyframes orientSlideIn {
     from { opacity: 0; transform: translateX(24px); }
     to { opacity: 1; transform: translateX(0); }
   }
-  .orient-panel-head { padding: 0 14px 2px; }
-  .orient-panel-title { white-space: normal; text-align: left; }
-  .orient-panel-sub { display: block; }
   .orient-wheel-item { flex-basis: 84px; width: 84px; height: 84px; }
   .orient-wheel-art { width: 76px; height: 76px; }
   .orient-wheel-art img { width: 70px; height: 70px; }
