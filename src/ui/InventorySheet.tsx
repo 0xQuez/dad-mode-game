@@ -258,6 +258,8 @@ interface PinnedDishTrayProps {
   swappingRack?: boolean;
   onSwapRack: () => void;
   onRequestStartWash: () => void;
+  /** Orientation wheel is open over the table: hide the table header so it can't peek out behind the panel. */
+  orientationOpen?: boolean;
 }
 
 /**
@@ -359,6 +361,7 @@ export function PinnedDishTray({
   onLongPressItem,
   onSwapRack,
   onRequestStartWash,
+  orientationOpen = false,
 }: PinnedDishTrayProps) {
   const groups = groupDirtyDishes(unplacedItems, activeRack);
   const leftover = unplacedItems.length;
@@ -631,7 +634,9 @@ export function PinnedDishTray({
           {/* Header row: larger etched "Dirty dishes" title + etched circular up-triangle button */}
           <div
             data-table-header="true"
+            aria-hidden={orientationOpen ? "true" : undefined}
             style={{
+              visibility: orientationOpen ? "hidden" : undefined,
               position: "relative",
               zIndex: 2,
               display: "flex",

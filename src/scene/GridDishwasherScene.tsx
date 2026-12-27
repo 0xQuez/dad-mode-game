@@ -63,6 +63,8 @@ export interface GridDishwasherSceneProps {
   onFinishDragToTray: () => void;
   onFinishDragOffRack: () => void;
   onDragOverTrayChange?: (over: boolean) => void;
+  /** Move the edited dish's anchor while the orientation wheel is open (drag to relocate, no placement). */
+  onMoveEditAnchor?: (cell: { x: number; z: number }) => void;
   transitionSample?: TransitionSample | null;
   onProjectedRacks?: (racks: ProjectedRacks | null) => void;
 }
@@ -516,6 +518,7 @@ function SceneContent(props: GridDishwasherSceneProps) {
     onFinishDragToTray,
     onFinishDragOffRack,
     onDragOverTrayChange,
+    onMoveEditAnchor,
     onProjectedRacks,
     transitionSample,
   } = props;
@@ -784,6 +787,47 @@ function SceneContent(props: GridDishwasherSceneProps) {
     [placements, itemMap],
   );
 
+  // Drag-to-relocate while the orientation wheel is open: the selected dish is a ghost,
+  // so grabbing the rack and dragging moves its edit anchor instead of placing it.
+  const pendingEditDragRef = useRef<{ startX: number; startY: number; moved: boolean } | null>(null);
+  const editDragCellRef = useRef<((clientX: number, clientY: number) => { x: number; z: number } | null) | null>(null);
+  const onMoveEditAnchorRef = useRef(onMoveEditAnchor);
+  useEffect(() => {
+    onMoveEditAnchorRef.current = onMoveEditAnchor;
+  }, [onMoveEditAnchor]);
+
+  useEffect(() => {
+    if (!isOverhead) return;
+    const onMove = (e: PointerEvent) => {
+      const pending = pendingEditDragRef.current;
+      if (!pending) return;
+      if (!pending.moved) {
+        if (!exceededDragThreshold(pending.startX, pending.startY, e.clientX, e.clientY, DRAG_THRESHOLD_PX)) return;
+        pending.moved = true;
+      }
+      const cell = editDragCellRef.current?.(e.clientX, e.clientY);
+      if (cell) onMoveEditAnchorRef.current?.(cell);
+    };
+    const onUp = () => {
+      const pending = pendingEditDragRef.current;
+      pendingEditDragRef.current = null;
+      if (pending?.moved) {
+        suppressNextClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 350);
+      }
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [isOverhead]);
+
   const handlePlacedDishPointerDown = useCallback(
     (itemId: string, e: ThreeEvent<PointerEvent>) => {
       if (!isOverhead) return;
@@ -916,6 +960,41 @@ function SceneContent(props: GridDishwasherSceneProps) {
     onDragOverTrayChange,
   ]);
 
+  useEffect(() => {
+    if (!selectedItem || !selectedOrientationId) {
+      editDragCellRef.current = null;
+      return;
+    }
+    const fp = getFootprint(selectedItem.archetype, selectedOrientationId);
+    const fy = rackFloorY(activeRack);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -fy);
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const hitPoint = new THREE.Vector3();
+    editDragCellRef.current = (clientX, clientY) => {
+      const rect = gl.domElement.getBoundingClientRect();
+      ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      const hit = raycaster.ray.intersectPlane(plane, hitPoint);
+      if (!hit) return null;
+      const localX = hitPoint.x;
+      const localZ = hitPoint.z - RACK_PULL_OUT_Z;
+      if (
+        localX < -RACK_HALF_W_CM - 3 ||
+        localX > RACK_HALF_W_CM + 3 ||
+        localZ < -RACK_HALF_D_CM - 3 ||
+        localZ > RACK_HALF_D_CM + 3
+      ) {
+        return null;
+      }
+      return worldToAnchorCell(localX, localZ, fp);
+    };
+    return () => {
+      editDragCellRef.current = null;
+    };
+  }, [selectedItem, selectedOrientationId, activeRack, camera, gl.domElement]);
+
   // Compute highlighted cells for the active rack
   const highlightedCells = useMemo(() => {
     if (!isOverhead || !selectedItem || !selectedOrientationId) {
@@ -950,8 +1029,9 @@ function SceneContent(props: GridDishwasherSceneProps) {
   // Resolve ghost preview when hovering or dragging
   const ghostPreview = useMemo(() => {
     if (!isOverhead || !selectedItem || !selectedOrientationId) return null;
-    if (!hoverCell) {
-      // Always-on ghost: no pointer over the rack (or touch, which has no hover).
+    if (!hoverCell || !draggingItemId) {
+      // Always-on ghost. While a dish is selected but not being dragged, it stays at its
+      // edit anchor (idlePreview) instead of following the pointer; only a real drag moves it.
       if (!idlePreview || draggingItemId) return null;
       return {
         x: idlePreview.x,
@@ -1045,7 +1125,16 @@ function SceneContent(props: GridDishwasherSceneProps) {
             const cell = projectEventToFloor(e, rackFloorY(rackId));
             if (!cell) return;
             const hit = findPlacedAtCell(rackId, cell.x, cell.z);
-            if (!hit) return;
+            if (!hit) {
+              if (selectedItem && !draggingItemId && onMoveEditAnchor) {
+                pendingEditDragRef.current = {
+                  startX: e.nativeEvent.clientX,
+                  startY: e.nativeEvent.clientY,
+                  moved: false,
+                };
+              }
+              return;
+            }
             const canNestHere =
               Boolean(selectedItem) && validAnchors.some((a) => a.hostItemId === hit.itemId || a.nestedGuestIds?.includes(hit.itemId));
             if (!canNestHere) {

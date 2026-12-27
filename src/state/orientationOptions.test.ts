@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { GRID_LEVELS, buildRacksForLevel, validAnchorsFor } from "../engine/grid/index.ts";
+import { GRID_LEVELS, buildRacksForLevel, validAnchorsFor, FOOTPRINTS } from "../engine/grid/index.ts";
 import type { DishItem } from "../engine/grid/index.ts";
 import {
   orientationOptionsFor,
   pickIdleGhostPreview,
   shortOrientationLabel,
+  previewAtAnchor,
+  sentenceCase,
+  placementAtAnchor,
 } from "./orientationOptions.ts";
 
 const level = (i: number) => GRID_LEVELS[i];
@@ -88,5 +91,72 @@ describe("idle ghost preview", () => {
     const plate = l1.items.find((it) => it.archetype === "smallPlate")!;
     const p = pickIdleGhostPreview(plate, "upright_EW", racks.top, [], mapOf(l1.items));
     expect(p.kind).toBe("valid");
+  });
+});
+
+describe("editing keeps the dish's anchor", () => {
+  const level1 = GRID_LEVELS[0];
+  const racks = buildRacksForLevel(level1.foldedProngBanks);
+  const itemMap = new Map(level1.items.map((it) => [it.id, it]));
+  const pot = itemMap.get("pot")!;
+
+  it("shows every label in sentence case", () => {
+    expect(sentenceCase("Handle Front")).toBe("Handle front");
+    expect(shortOrientationLabel("Upside down · Handle Front")).toBe("Handle front");
+    expect(shortOrientationLabel("Upside down · Handle right")).toBe("Handle right");
+    for (const item of level1.items) {
+      for (const o of orientationOptionsFor(item, racks.bottom, [], itemMap)) {
+        expect(o.shortLabel).toBe(o.shortLabel.charAt(0).toUpperCase() + o.shortLabel.slice(1).toLowerCase());
+      }
+    }
+  });
+
+  it("keeps the same anchor when the orientation changes and it still fits", () => {
+    const anchor = { x: 6, z: 5 };
+    for (const fp of FOOTPRINTS.saucepan) {
+      const p = previewAtAnchor(pot, fp.orientationId, racks.bottom, anchor, [], itemMap);
+      expect([p.x, p.z]).toEqual([6, 5]);
+    }
+  });
+
+  it("stays at the anchor, shown invalid, when the new orientation does not fit there", () => {
+    // Anchor hard against the left wall: a handle pointing left sticks out of the rack.
+    const anchor = { x: 0, z: 4 };
+    const p = previewAtAnchor(pot, "upsideDown_W", racks.bottom, anchor, [], itemMap);
+    expect([p.x, p.z]).toEqual([0, 4]);
+    expect(p.kind).toBe("invalid");
+    expect(p.reason).toBeTruthy();
+    const ok = previewAtAnchor(pot, "upsideDown_S", racks.bottom, { x: 4, z: 3 }, [], itemMap);
+    expect(ok.kind).not.toBe("invalid");
+  });
+});
+
+describe("Set places the dish at its edit anchor", () => {
+  const level1 = GRID_LEVELS[0];
+  const racks = buildRacksForLevel(level1.foldedProngBanks);
+  const itemMap = new Map(level1.items.map((it) => [it.id, it]));
+  const pot = itemMap.get("pot")!;
+
+  it("returns a placement exactly at the anchor in the chosen orientation", () => {
+    const r = placementAtAnchor(pot, "upsideDown_S", racks.bottom, { x: 4, z: 3 }, [], itemMap);
+    expect(r).not.toBeNull();
+    expect(r!.placement).toMatchObject({ itemId: "pot", rack: "bottom", x: 4, z: 3, orientationId: "upsideDown_S" });
+  });
+
+  it("returns null (Set disabled) when the orientation does not fit at the anchor", () => {
+    expect(placementAtAnchor(pot, "upsideDown_W", racks.bottom, { x: 0, z: 4 }, [], itemMap)).toBeNull();
+  });
+
+  it("returns null when there is no anchor", () => {
+    expect(placementAtAnchor(pot, "upsideDown_S", racks.bottom, null, [], itemMap)).toBeNull();
+  });
+
+  it("returns null on the wrong rack", () => {
+    const l3 = GRID_LEVELS[2];
+    const r3 = buildRacksForLevel(l3.foldedProngBanks);
+    const m3 = new Map(l3.items.map((it) => [it.id, it]));
+    const plate = l3.items.find((it) => it.archetype === "dinnerPlate")!;
+    const fp = FOOTPRINTS.dinnerPlate[0];
+    expect(placementAtAnchor(plate, fp.orientationId, r3.top, { x: 4, z: 4 }, [], m3)).toBeNull();
   });
 });

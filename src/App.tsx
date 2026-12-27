@@ -12,7 +12,7 @@ import { SettingsModal } from "./ui/SettingsModal.tsx";
 import { StartScreen } from "./ui/StartScreen.tsx";
 import { OrientationPanel } from "./ui/OrientationPanel.tsx";
 import { OrientationThumbBaker } from "./ui/OrientationThumbs.tsx";
-import { orientationOptionsFor, pickIdleGhostPreview } from "./state/orientationOptions.ts";
+import { orientationOptionsFor, pickIdleGhostPreview, previewAtAnchor } from "./state/orientationOptions.ts";
 import { FOOTPRINTS } from "./engine/grid/index.ts";
 
 export default function App() {
@@ -61,6 +61,18 @@ export default function App() {
 
   const idlePreview = useMemo(() => {
     if (!orientationActive || !game.selectedItem || !game.selectedOrientationId) return null;
+    const anchor = game.editAnchor;
+    if (anchor && anchor.itemId === game.selectedItem.id) {
+      // Editing: stay at the dish's current spot, red if this orientation doesn't fit there.
+      return previewAtAnchor(
+        game.selectedItem,
+        game.selectedOrientationId,
+        game.racks[game.activeRack],
+        anchor,
+        game.placements,
+        game.itemMap,
+      );
+    }
     return pickIdleGhostPreview(
       game.selectedItem,
       game.selectedOrientationId,
@@ -68,9 +80,10 @@ export default function App() {
       game.placements,
       game.itemMap,
     );
-  }, [orientationActive, game.selectedItem, game.selectedOrientationId, game.racks, game.activeRack, game.placements, game.itemMap]);
+  }, [orientationActive, game.selectedItem, game.selectedOrientationId, game.racks, game.activeRack, game.placements, game.itemMap, game.editAnchor]);
 
-  const { cycleSelectedOrientation, setSelectedOrientation, clearSelection, selectedItem, selectedOrientationId } = game;
+  const { cycleSelectedOrientation, setSelectedOrientation, clearSelection, commitEditPlacement, selectedItem, selectedOrientationId } = game;
+  const canSetOrientation = Boolean(idlePreview && idlePreview.kind !== "invalid");
   useEffect(() => {
     if (!orientationActive || !selectedItem) return;
     const onKey = (e: KeyboardEvent) => {
@@ -85,6 +98,13 @@ export default function App() {
         clearSelection();
         return;
       }
+      if (e.key === "Enter") {
+        // A focused button (Set or ✕) handles its own Enter; otherwise Enter means Set.
+        if (target && target.closest("button, a, [role=button]")) return;
+        e.preventDefault();
+        commitEditPlacement();
+        return;
+      }
       if (/^[1-6]$/.test(e.key)) {
         const fp = FOOTPRINTS[selectedItem.archetype][Number(e.key) - 1];
         if (fp) {
@@ -95,7 +115,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [orientationActive, selectedItem, selectedOrientationId, cycleSelectedOrientation, setSelectedOrientation, clearSelection]);
+  }, [orientationActive, selectedItem, selectedOrientationId, cycleSelectedOrientation, setSelectedOrientation, clearSelection, commitEditPlacement]);
 
   const show3D =
     game.phase === "start" ||
@@ -137,6 +157,7 @@ export default function App() {
           onFinishDragToTray={game.finishDragToTray}
           onFinishDragOffRack={game.finishDragOffRack}
           onDragOverTrayChange={game.setDragOverTray}
+          onMoveEditAnchor={game.setEditAnchor}
           onProjectedRacks={setProjectedRacks}
           transitionSample={game.phase === "transition" ? transitionSample : null}
         />
@@ -217,6 +238,7 @@ export default function App() {
           onOpenRack={game.openRackOverhead}
           onSwapRack={game.swapRack}
           onCycleOrientation={game.cycleSelectedOrientation}
+          hideRotate={orientationActive}
           onRequestStartWash={game.requestStartWash}
           onCancelEarlyWash={game.cancelEarlyWash}
           onConfirmStartWash={game.confirmStartWash}
@@ -250,6 +272,7 @@ export default function App() {
             swappingRack={game.swappingRack}
             onSwapRack={game.swapRack}
             onRequestStartWash={game.requestStartWash}
+            orientationOpen={orientationActive}
           />
         </div>
       )}
@@ -261,8 +284,17 @@ export default function App() {
           options={orientationOptions}
           currentOrientationId={game.selectedOrientationId}
           onPick={game.setSelectedOrientation}
-          onCycle={game.cycleSelectedOrientation}
+          onSnap={game.tickOrientationSnap}
           onClose={game.clearSelection}
+          onSet={game.commitEditPlacement}
+          canSet={canSetOrientation}
+        />
+      )}
+      {orientationActive && idlePreview && (
+        <span
+          hidden
+          data-ghost-anchor={`${idlePreview.x},${idlePreview.z}`}
+          data-ghost-kind={idlePreview.kind}
         />
       )}
       {orientationActive && idlePreview?.kind === "invalid" && idlePreview.reason && !game.hoverCell && !game.blockedFeedback && (

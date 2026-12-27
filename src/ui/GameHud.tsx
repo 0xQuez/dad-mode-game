@@ -29,6 +29,7 @@ export function GameHud({
   onOpenSettings,
   onOpenRack,
   onCycleOrientation,
+  hideRotate = false,
   onRequestStartWash,
   onCancelEarlyWash,
   onConfirmStartWash,
@@ -60,6 +61,8 @@ export function GameHud({
   onOpenRack: (rack: RackId) => void;
   onSwapRack: () => void;
   onCycleOrientation: () => void;
+  /** Hide the HUD ↻ while the orientation wheel is open (the wheel is the only orientation control). */
+  hideRotate?: boolean;
   onRequestStartWash: () => void;
   onCancelEarlyWash: () => void;
   onConfirmStartWash: () => void;
@@ -246,7 +249,7 @@ export function GameHud({
 
               <div style={{ display: "flex", alignItems: "center", gap: 6, pointerEvents: "auto" }}>
 
-                {canRotate && (
+                {canRotate && !hideRotate && (
                   <button
                     type="button"
                     className="btn-3d btn-white"

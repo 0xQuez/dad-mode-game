@@ -452,7 +452,7 @@ button:focus-visible {
   }
 }
 
-/* ---------- Orientation chip panel (selected dish) ---------- */
+/* ---------- Orientation wheel (selected dish) ---------- */
 .orient-panel {
   position: fixed;
   z-index: 26;
@@ -460,11 +460,12 @@ button:focus-visible {
   transform: translateX(-50%);
   width: calc(100% - 20px);
   max-width: 440px;
-  /* Sit over the top of the wooden table; dishes peek out below. */
-  bottom: calc(clamp(192px, calc(100svh - 472px), 258px) - 118px);
-  padding: 8px 10px 8px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.97);
+  /* Sit low over the wooden table and cover it, so no table dishes peek out below. */
+  bottom: max(10px, env(safe-area-inset-bottom));
+  padding: 8px 0 12px;
+  border-radius: 22px;
+  /* Fully opaque so nothing on the table (title, handle) can show through. */
+  background: #ffffff;
   box-shadow: 0 5px 0 rgba(190, 212, 216, 0.95), 0 10px 24px rgba(15, 58, 56, 0.22);
   font-family: var(--font-display);
   color: var(--ink);
@@ -473,6 +474,7 @@ button:focus-visible {
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
+  overflow: hidden;
 }
 @keyframes orientSlideUp {
   from { opacity: 0; transform: translate(-50%, 28px); }
@@ -483,7 +485,7 @@ button:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 2px 4px;
+  padding: 0 12px 2px;
 }
 .orient-panel-title {
   font-size: 14px;
@@ -498,8 +500,12 @@ button:focus-visible {
   font-size: 12.5px;
 }
 .orient-close {
-  width: 26px;
-  height: 26px;
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: #eef4f5;
   color: #4d6a70;
@@ -507,42 +513,89 @@ button:focus-visible {
   font-weight: 800;
   flex-shrink: 0;
 }
-.orient-chip-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 8px;
+.orient-wheel-stage {
+  position: relative;
 }
-.orient-chip {
+.orient-wheel {
+  --pad: 0px;
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 1px;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  padding: 6px 0 4px;
+  cursor: grab;
+  /* Fade items out toward the left and right edges. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+}
+.orient-wheel::-webkit-scrollbar { display: none; }
+.orient-wheel.is-dragging { cursor: grabbing; scroll-snap-type: none; scroll-behavior: auto; }
+.orient-wheel.is-single {
+  overflow: hidden;
+  cursor: default;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.orient-wheel-pad {
+  flex: 0 0 var(--pad);
+  height: 1px;
+  /* The flex gap after the pad would offset centering; cancel it. */
+  margin-right: -8px;
+}
+.orient-wheel-pad:last-child { margin-right: 0; margin-left: -8px; }
+.orient-wheel-marker {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 74px;
+  height: 68px;
+  transform: translateX(-50%);
+  border-radius: 20px;
+  background: rgba(246, 185, 59, 0.16);
+  pointer-events: none;
+  z-index: 0;
+}
+.orient-wheel-item {
+  --f: 1;
+  position: relative;
+  z-index: 1;
+  flex: 0 0 70px;
+  width: 70px;
+  height: 62px;
   padding: 0;
   background: transparent;
-  color: var(--ink);
-  min-width: 0;
-  flex: 0 1 64px;
-  touch-action: manipulation;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: center;
+  scroll-snap-stop: normal;
+  touch-action: pan-x;
   -webkit-touch-callout: none;
 }
-.orient-chip-art {
+.orient-wheel-art {
   position: relative;
   width: 58px;
-  height: 54px;
-  border-radius: 14px;
+  height: 56px;
+  border-radius: 16px;
   background: #fffaf0;
   border: 2.5px solid #d6e2e4;
   box-shadow: 0 3px 0 #d6e2e4;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: visible;
-  transition: transform 110ms ease;
+  transform: scale(calc(0.7 + 0.3 * var(--f)));
+  opacity: calc(0.35 + 0.65 * var(--f));
+  transition: border-color 120ms ease, background 120ms ease;
 }
-.orient-chip:active .orient-chip-art { transform: translateY(2px); }
-.orient-chip-art img {
+.orient-wheel-art img {
   width: 52px;
   height: 50px;
   object-fit: contain;
@@ -554,30 +607,54 @@ button:focus-visible {
   border-radius: 50%;
   background: #e5eef0;
 }
-.orient-chip.is-current .orient-chip-art {
+.orient-wheel-item.is-center .orient-wheel-art {
   background: #fff4d6;
   border-color: #c48414;
   box-shadow: 0 4px 0 #c48414, 0 0 0 3px rgba(246, 185, 59, 0.45);
 }
-.orient-chip.is-dimmed .orient-chip-art {
-  opacity: 0.55;
+.orient-wheel-item.is-dimmed .orient-wheel-art {
   filter: grayscale(0.6);
 }
-.orient-chip-label {
-  font-size: 10.5px;
+.orient-wheel-item.is-dimmed:not(.is-center) .orient-wheel-art {
+  opacity: calc(0.25 + 0.4 * var(--f));
+}
+.orient-wheel-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-height: 28px;
+  padding: 0 12px;
+}
+.orient-wheel-label {
+  font-size: 14px;
   font-weight: 800;
   line-height: 1.15;
   text-align: center;
-  margin-top: 3px;
-  max-width: 66px;
 }
-.orient-chip.is-dimmed .orient-chip-label { color: #8a9a9e; }
+.orient-wheel-label.is-dimmed { color: #8a9a9e; }
 .orient-chip-reason {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   color: #b8432f;
   line-height: 1.1;
   text-align: center;
+}
+.orient-wheel-dots {
+  display: flex;
+  gap: 5px;
+  margin-top: 3px;
+}
+.orient-wheel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d6e2e4;
+  transition: background 120ms ease, transform 120ms ease;
+}
+.orient-wheel-dot.is-on {
+  background: #c48414;
+  transform: scale(1.35);
 }
 .orient-chip-badge {
   position: absolute;
@@ -596,21 +673,22 @@ button:focus-visible {
 }
 .badge-noroom { background: #e2544a; }
 .badge-rack { background: #5a6ec8; }
-.orient-chip-key { display: none; }
-.orient-rotate {
-  align-self: center;
-  width: 42px;
-  height: 42px;
-  margin-left: 4px;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #ffffff 0%, #f1f7f8 100%);
-  color: var(--ink);
-  font-size: 22px;
-  font-weight: 800;
-  box-shadow: 0 4px 0 var(--white-lip), 0 6px 14px rgba(15, 58, 56, 0.18);
-  flex-shrink: 0;
+.orient-set {
+  display: flex;
+  width: calc(100% - 28px);
+  margin: 8px auto 0;
+  min-height: 46px;
+  padding: 8px 18px;
+  font-size: 19px;
+  letter-spacing: 0.3px;
 }
-.orient-rotate:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--white-lip); }
+.orient-set:disabled {
+  background: linear-gradient(180deg, #d5dee0 0%, #bcc9cc 100%);
+  color: #f4f8f8;
+  box-shadow: 0 4px 0 #9aa9ac;
+  cursor: not-allowed;
+}
+.orient-chip-key { display: none; }
 .orient-keys-hint { display: none; }
 
 .orient-ghost-reason {
@@ -637,23 +715,19 @@ button:focus-visible {
     top: 150px;
     bottom: auto;
     transform: none;
-    width: 176px;
-    max-width: 176px;
-    padding: 12px 12px 10px;
+    width: 300px;
+    max-width: 300px;
+    padding: 30px 0 12px;
     animation: orientSlideIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   @keyframes orientSlideIn {
     from { opacity: 0; transform: translateX(24px); }
     to { opacity: 1; transform: translateX(0); }
   }
-  .orient-panel-head { flex-direction: row; }
-  .orient-panel-title { white-space: normal; text-align: left; }
-  .orient-panel-sub { display: block; }
-  .orient-chip-row { flex-direction: column; align-items: stretch; gap: 10px; }
-  .orient-chip { flex: none; flex-direction: column; }
-  .orient-chip-art { width: 100%; height: 70px; }
-  .orient-chip-art img { width: 100%; height: 66px; }
-  .orient-chip-label { max-width: none; font-size: 12px; }
+  .orient-wheel-item { flex-basis: 84px; width: 84px; height: 84px; }
+  .orient-wheel-art { width: 76px; height: 76px; }
+  .orient-wheel-art img { width: 70px; height: 70px; }
+  .orient-wheel-marker { width: 92px; height: 88px; }
   .orient-chip-key {
     display: flex;
     position: absolute;
@@ -670,15 +744,20 @@ button:focus-visible {
     font-weight: 800;
     border: 2px solid #fff;
   }
-  .orient-rotate { margin: 2px auto 0; }
   .orient-keys-hint {
     display: block;
-    margin: 8px 0 0;
+    margin: 6px 0 0;
     text-align: center;
     font-size: 11.5px;
     font-weight: 700;
     color: #4d6a70;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orient-panel { animation: none; }
+  .orient-wheel { scroll-behavior: auto; }
+  .orient-wheel-art, .orient-wheel-dot { transition: none; }
 }
 
 .table-dish-btn {
