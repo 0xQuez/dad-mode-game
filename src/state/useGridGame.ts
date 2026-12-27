@@ -443,7 +443,8 @@ export interface GridGameState {
   swapRack: () => void;
   selectItem: (itemId: string | null) => void;
   cycleSelectedOrientation: () => void;
-  setSelectedOrientation: (orientationId: string) => void;
+  setSelectedOrientation: (orientationId: string, opts?: { quiet?: boolean }) => void;
+  tickOrientationSnap: () => void;
   selectInventoryItem: (itemId: string) => void;
   clearSelection: () => void;
   setInventoryExpanded: (expanded: boolean) => void;
@@ -719,15 +720,24 @@ export function useGridGame(): GridGameState {
     setBlockedFeedback(null);
   }, [selectedItem, orientations, vibrate]);
 
-  /** Pick one orientation of the selected dish directly (orientation chip tap or number key). */
+  /** Light tick + haptic when the orientation wheel settles on an item. */
+  const tickOrientationSnap = useCallback(() => {
+    sfx.playClick();
+    vibrate(8);
+  }, [vibrate]);
+
+  /** Pick one orientation of the selected dish directly (wheel, number key, or arrow keys). */
   const setSelectedOrientation = useCallback(
-    (orientationId: string) => {
+    (orientationId: string, opts?: { quiet?: boolean }) => {
       if (!selectedItem) return;
       if (!FOOTPRINTS[selectedItem.archetype].some((f) => f.orientationId === orientationId)) return;
       const current = orientations[selectedItem.id] ?? defaultOrientationId(selectedItem.archetype);
       if (current === orientationId) return;
-      sfx.playClick();
-      vibrate(10);
+      // Wheel scrolling updates live as items pass the middle; it ticks once on settle instead.
+      if (!opts?.quiet) {
+        sfx.playClick();
+        vibrate(10);
+      }
       setOrientations((prev) => ({ ...prev, [selectedItem.id]: orientationId }));
       setBlockedFeedback(null);
     },
@@ -1246,6 +1256,7 @@ export function useGridGame(): GridGameState {
     selectItem,
     cycleSelectedOrientation,
     setSelectedOrientation,
+    tickOrientationSnap,
     selectInventoryItem,
     clearSelection,
     setInventoryExpanded,

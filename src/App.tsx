@@ -217,6 +217,7 @@ export default function App() {
           onOpenRack={game.openRackOverhead}
           onSwapRack={game.swapRack}
           onCycleOrientation={game.cycleSelectedOrientation}
+          hideRotate={orientationActive}
           onRequestStartWash={game.requestStartWash}
           onCancelEarlyWash={game.cancelEarlyWash}
           onConfirmStartWash={game.confirmStartWash}
@@ -250,6 +251,7 @@ export default function App() {
             swappingRack={game.swappingRack}
             onSwapRack={game.swapRack}
             onRequestStartWash={game.requestStartWash}
+            orientationOpen={orientationActive}
           />
         </div>
       )}
@@ -261,7 +263,7 @@ export default function App() {
           options={orientationOptions}
           currentOrientationId={game.selectedOrientationId}
           onPick={game.setSelectedOrientation}
-          onCycle={game.cycleSelectedOrientation}
+          onSnap={game.tickOrientationSnap}
           onClose={game.clearSelection}
         />
       )}
