@@ -102,7 +102,6 @@ export function OrientationPanel({
   /** Slot the wheel is on (or heading to). */
   const slotRef = useRef(middleSlot(currentLogical, n, copies));
   const [centerSlot, setCenterSlot] = useState(() => middleSlot(currentLogical, n, copies));
-  const settleTimer = useRef<number | null>(null);
   /** A finger or mouse button is down on the wheel: never settle (and snap back) mid-gesture. */
   const pointerDown = useRef(false);
   const lastSettled = useRef<number | null>(null);
@@ -252,87 +251,135 @@ export function OrientationPanel({
     paint();
     if (changed) onSnapRef.current?.();
   }, [single, slotAtCenter, scrollForSlot, jumpTo, n, copies, emit, paint]);
-
-  const scheduleSettle = useCallback(() => {
-    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
-    settleTimer.current = window.setTimeout(() => {
-      settleTimer.current = null;
-      settle();
-    }, 140);
-  }, [settle]);
+  const settleRef = useRef(settle);
   useEffect(() => {
-    scheduleSettleRef.current = scheduleSettle;
-  }, [scheduleSettle]);
+    settleRef.current = settle;
+  }, [settle]);
 
-  const onScroll = useCallback(() => {
-    const wheel = wheelRef.current;
-    if (!wheel || single) return;
-    paint();
+  /**
+   * Rest detection by polling scrollLeft on animation frames.
+   *
+   * iOS Safari keeps scrolling (momentum + snap animation) well after touchend, and its
+   * scroll / scrollend events can arrive late, be coalesced, or be skipped around a
+   * programmatic scrollLeft write (our loop recenter). So nothing here depends on a
+   * particular event: while the wheel is awake, every frame reads the scroll position,
+   * follows the physically centered item (gold ring, label, dots, ghost), and once the
+   * position has stopped changing for IDLE_MS with no finger/button down, it settles and
+   * commits whatever is centered, regardless of direction or loop crossing.
+   */
+  const rafId = useRef<number | null>(null);
+  const lastLeft = useRef<number>(Number.NaN);
+  const lastMoveAt = useRef(0);
+  const wakeRef = useRef<() => void>(() => {});
+  const visualSlot = useRef<number | null>(null);
+
+  const followCenter = useCallback(() => {
     const slot = slotAtCenter();
-    if (slot !== centerSlot) setCenterSlot(slot);
+    if (visualSlot.current !== slot) {
+      visualSlot.current = slot;
+      setCenterSlot(slot);
+    }
     // Live: the item nearest the middle is active right away.
     if (!drag.current) emit(slot);
-    // Keep away from the physical ends even mid-fling.
-    if (!drag.current) {
-      const r = recenterSlot(slot, n, copies);
-      if (r !== slot && (slot < n || slot >= total - n)) {
-        jumpTo(wheel.scrollLeft + scrollForSlot(r) - scrollForSlot(slot));
-        slotRef.current = r + (slotRef.current - slot);
-        setCenterSlot(r);
-      }
-    }
-    scheduleSettle();
-  }, [single, paint, slotAtCenter, centerSlot, emit, n, copies, total, jumpTo, scrollForSlot, scheduleSettle]);
+    paint();
+    return slot;
+  }, [slotAtCenter, emit, paint]);
 
   useEffect(() => {
     const wheel = wheelRef.current;
-    if (!wheel) return;
-    let cleanupTouch = () => {};
-    const onScrollEnd = () => {
-      if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
-      settleTimer.current = null;
-      settle();
+    if (!wheel || single) return;
+    let stopped = false;
+    const IDLE_MS = 120;
+    let settledAtRest = false;
+    const frame = () => {
+      rafId.current = null;
+      if (stopped) return;
+      const now = performance.now();
+      const left = wheel.scrollLeft;
+      if (!(Math.abs(left - lastLeft.current) < 0.5)) {
+        lastLeft.current = left;
+        lastMoveAt.current = now;
+        settledAtRest = false;
+      }
+      followCenter();
+      const held = pointerDown.current || Boolean(drag.current?.moved);
+      if (held) settledAtRest = false;
+      if (!held && !settledAtRest && now - lastMoveAt.current >= IDLE_MS) {
+        settledAtRest = true;
+        settleRef.current();
+        // settle may snap/recenter (changing scrollLeft); record that so we don't loop.
+        lastLeft.current = wheel.scrollLeft;
+      }
+      // Keep watching briefly after resting in case the browser is still animating a snap.
+      if (settledAtRest && performance.now() - lastMoveAt.current > 1500) return;
+      rafId.current = requestAnimationFrame(frame);
     };
-    wheel.addEventListener("scrollend", onScrollEnd);
+    const wake = () => {
+      lastMoveAt.current = performance.now();
+      settledAtRest = false;
+      if (rafId.current === null && !stopped) rafId.current = requestAnimationFrame(frame);
+    };
+    wakeRef.current = wake;
+    const onScrollNative = () => wake();
+    const onScrollEnd = () => wake();
     const onTouchStart = () => {
       pointerDown.current = true;
+      wake();
     };
     const onTouchEnd = (e: TouchEvent) => {
       if (e.touches.length > 0) return;
       pointerDown.current = false;
-      if (!single) scheduleSettleRef.current();
+      wake();
     };
+    wheel.addEventListener("scroll", onScrollNative, { passive: true });
+    wheel.addEventListener("scrollend", onScrollEnd);
     wheel.addEventListener("touchstart", onTouchStart, { passive: true });
     wheel.addEventListener("touchend", onTouchEnd, { passive: true });
     wheel.addEventListener("touchcancel", onTouchEnd, { passive: true });
-    cleanupTouch = () => {
-      wheel.removeEventListener("touchstart", onTouchStart);
-      wheel.removeEventListener("touchend", onTouchEnd);
-      wheel.removeEventListener("touchcancel", onTouchEnd);
+    // Safety net: if the finger lifts outside the wheel, still release.
+    const onWinTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length > 0) return;
+      if (pointerDown.current && !drag.current) {
+        pointerDown.current = false;
+        wake();
+      }
     };
+    window.addEventListener("touchend", onWinTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onWinTouchEnd, { passive: true });
     const onWheel = (e: WheelEvent) => {
-      if (single) return;
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (d === 0) return;
       e.preventDefault();
       wheel.scrollLeft += d;
+      wake();
     };
     wheel.addEventListener("wheel", onWheel, { passive: false });
+    wake();
     return () => {
+      stopped = true;
+      if (rafId.current !== null) cancelAnimationFrame(rafId.current);
+      rafId.current = null;
+      wheel.removeEventListener("scroll", onScrollNative);
       wheel.removeEventListener("scrollend", onScrollEnd);
+      wheel.removeEventListener("touchstart", onTouchStart);
+      wheel.removeEventListener("touchend", onTouchEnd);
+      wheel.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("touchend", onWinTouchEnd);
+      window.removeEventListener("touchcancel", onWinTouchEnd);
       wheel.removeEventListener("wheel", onWheel);
-      cleanupTouch();
-      if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
     };
-  }, [settle, single]);
+  }, [single, followCenter, item.id, n]);
+
+  const scheduleSettle = useCallback(() => {
+    wakeRef.current();
+  }, []);
+  useEffect(() => {
+    scheduleSettleRef.current = scheduleSettle;
+  }, [scheduleSettle]);
 
   // Mouse drag (touch uses native scrolling).
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     pointerDown.current = true;
-    if (settleTimer.current !== null) {
-      window.clearTimeout(settleTimer.current);
-      settleTimer.current = null;
-    }
     if (single || e.pointerType !== "mouse" || e.button !== 0) return;
     const wheel = wheelRef.current!;
     drag.current = { id: e.pointerId, startX: e.clientX, startScroll: wheel.scrollLeft, moved: false };
@@ -450,7 +497,6 @@ export function OrientationPanel({
           aria-label="Orientations"
           aria-orientation="horizontal"
           data-orient-wheel="true"
-          onScroll={onScroll}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}

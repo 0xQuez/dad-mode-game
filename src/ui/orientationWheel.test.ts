@@ -84,3 +84,58 @@ describe("orientation wheel math", () => {
     expect(edgeFactor(500, 72)).toBe(0);
   });
 });
+
+describe("loop crossings and backward steps keep the logical orientation", () => {
+  const cases = [2, 3, 4, 5, 6];
+  it("walking backward across the loop boundary maps to the previous orientation", () => {
+    for (const n of cases) {
+      const copies = repeatCount(n);
+      // Start on logical 0 in the middle copy and step backward past the boundary.
+      let slot = middleSlot(0, n, copies);
+      slot -= 1;
+      expect(wrapIndex(slot, n)).toBe(n - 1);
+      const r = recenterSlot(slot, n, copies);
+      expect(wrapIndex(r, n)).toBe(n - 1);
+    }
+  });
+
+  it("walking forward across the loop boundary maps to the first orientation", () => {
+    for (const n of cases) {
+      const copies = repeatCount(n);
+      let slot = middleSlot(n - 1, n, copies);
+      slot += 1;
+      expect(wrapIndex(slot, n)).toBe(0);
+      expect(wrapIndex(recenterSlot(slot, n, copies), n)).toBe(0);
+    }
+  });
+
+  it("recentering after drifting backward by several copies preserves the orientation", () => {
+    const n = 4;
+    const copies = repeatCount(n);
+    for (let logical = 0; logical < n; logical++) {
+      for (let drift = 0; drift < copies * n; drift++) {
+        const slot = middleSlot(logical, n, copies) - drift;
+        if (slot < 0) break;
+        const r = recenterSlot(slot, n, copies);
+        expect(wrapIndex(r, n)).toBe(wrapIndex(slot, n));
+      }
+    }
+  });
+
+  it("nearest slot follows scroll position in both directions, including across a copy boundary", () => {
+    const pitch = 78;
+    const centers = Array.from({ length: 20 }, (_, i) => 100 + i * pitch);
+    const n = 4;
+    // Forward: increasing scroll moves to higher slots.
+    let prev = nearestSlot(centers[8], centers);
+    for (let s = 9; s <= 13; s++) {
+      const cur = nearestSlot(centers[s], centers);
+      expect(cur).toBe(prev + 1);
+      prev = cur;
+    }
+    // Backward across the boundary between logical 0 (slot 12) and logical 3 (slot 11).
+    expect(wrapIndex(nearestSlot(centers[12], centers), n)).toBe(0);
+    expect(wrapIndex(nearestSlot(centers[11], centers), n)).toBe(3);
+    expect(wrapIndex(nearestSlot(centers[11] + 10, centers), n)).toBe(3);
+  });
+});
