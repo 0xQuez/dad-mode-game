@@ -26,6 +26,7 @@ import type {
   ValidAnchor,
 } from "../engine/grid/index.ts";
 import * as sfx from "../audio/sfx.ts";
+import { pickIdleGhostPreview } from "./orientationOptions.ts";
 
 export type GamePhase =
   | "start"
@@ -451,6 +452,12 @@ export interface GridGameState {
   setSettingsOpen: (open: boolean) => void;
   updateSettings: (patch: Partial<GridGameSettings>) => void;
   setHoverCell: (cell: { x: number; z: number } | null) => void;
+  /**
+   * Where the selected (unplaced) dish currently sits while its orientation is being edited.
+   * Orientation changes keep this anchor; dragging the ghost while the wheel is open moves it.
+   */
+  editAnchor: { itemId: string; x: number; z: number } | null;
+  setEditAnchor: (cell: { x: number; z: number } | null) => void;
   setDraggingItemId: (itemId: string | null) => void;
   beginDragPlacedItem: (itemId: string) => void;
   beginDragInventoryItem: (itemId: string) => void;
@@ -488,6 +495,7 @@ export function useGridGame(): GridGameState {
   const [progress, setProgress] = useState<Record<string, LevelProgress>>(loadLevelProgress);
   const [blockedFeedback, setBlockedFeedback] = useState<BlockedFeedback | null>(null);
   const [hoverCell, setHoverCell] = useState<{ x: number; z: number } | null>(null);
+  const [editAnchor, setEditAnchorState] = useState<{ itemId: string; x: number; z: number } | null>(null);
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
   const [dragOrigin, setDragOrigin] = useState<DragOrigin | null>(null);
   const [dragOverTray, setDragOverTray] = useState<boolean>(false);
@@ -762,11 +770,31 @@ export function useGridGame(): GridGameState {
       setSelectedItemId(itemId);
       setBlockedFeedback(null);
       setHoverCell(null);
+      // Start the edit at the spot the always-on ghost would show, then keep that spot
+      // while the player cycles orientations.
+      const aligned =
+        item.archetype === "smallPlate" || item.archetype === "dinnerPlate"
+          ? preferredOrientationForRack(item.archetype, activeRack)
+          : orientations[itemId] ?? defaultOrientationId(item.archetype);
+      const start = pickIdleGhostPreview(item, aligned, racks[activeRack], placements, itemMap);
+      setEditAnchorState({ itemId, x: start.x, z: start.z });
     },
-    [swappingRack, placedIds, itemMap, activeRack, vibrate],
+    [swappingRack, placedIds, itemMap, activeRack, vibrate, orientations, racks, placements],
   );
 
   /** Put the selected dish back down without placing it (✕ on the orientation panel, or Esc). */
+  const setEditAnchor = useCallback(
+    (cell: { x: number; z: number } | null) => {
+      if (!cell) {
+        setEditAnchorState(null);
+        return;
+      }
+      if (!selectedItemId) return;
+      setEditAnchorState({ itemId: selectedItemId, x: cell.x, z: cell.z });
+    },
+    [selectedItemId],
+  );
+
   const clearSelection = useCallback(() => {
     sfx.playClick();
     setSelectedItemId(null);
@@ -949,8 +977,11 @@ export function useGridGame(): GridGameState {
       sfx.playClick();
       vibrate(10);
       setUndoStack((prev) => [...prev, placements]);
+      const orig = placements.find((p) => p.itemId === itemId);
       setPlacements((prev) => removeWithNestedGuests(prev, itemId));
       setSelectedItemId(itemId);
+      // Keep the dish where it was placed while its orientation is edited.
+      setEditAnchorState(orig ? { itemId, x: orig.x, z: orig.z } : null);
       setBlockedFeedback(null);
       setInventoryExpanded(false);
     },
@@ -1257,6 +1288,8 @@ export function useGridGame(): GridGameState {
     cycleSelectedOrientation,
     setSelectedOrientation,
     tickOrientationSnap,
+    editAnchor,
+    setEditAnchor,
     selectInventoryItem,
     clearSelection,
     setInventoryExpanded,

@@ -10,6 +10,7 @@ import type {
   ValidAnchor,
 } from "../engine/grid/index.ts";
 import { prongSupportScore } from "./useGridGame.ts";
+import { validatePlacement } from "../engine/grid/index.ts";
 
 export type OrientationStatus = "ok" | "noRoom" | "wrongRack";
 
@@ -33,11 +34,19 @@ export interface IdleGhostPreview {
 }
 
 /** Short caption for a chip: drop the leading pose phrase when a " · detail" follows. */
+/** Sentence case: first letter upper, the rest lower ("Handle Front" -> "Handle front"). */
+export function sentenceCase(text: string): string {
+  const t = text.trim();
+  if (!t) return t;
+  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+}
+
+/** Short caption for a chip: drop the leading pose phrase when a " · detail" follows. Always sentence case. */
 export function shortOrientationLabel(label: string): string {
   const parts = label.split(" · ");
-  if (parts.length < 2) return label;
+  if (parts.length < 2) return sentenceCase(label);
   const detail = parts.slice(1).join(" · ");
-  return detail.charAt(0).toUpperCase() + detail.slice(1);
+  return sentenceCase(detail);
 }
 
 /**
@@ -148,3 +157,32 @@ function rankAnchors(
 
 /** Milliseconds a table dish must be held (without moving) to select it instead of placing it. */
 export const LONG_PRESS_MS = 350;
+
+/**
+ * Ghost preview for a dish being edited at a fixed anchor cell.
+ *
+ * While the orientation wheel is open the dish keeps its current spot: changing
+ * orientation never moves it to some other "best" cell. If the new orientation is
+ * valid at that anchor it shows as a normal (valid / nest / crevice) ghost there;
+ * otherwise it stays at the same anchor shown red/invalid, and the player can drag
+ * it somewhere that orientation fits.
+ */
+export function previewAtAnchor(
+  item: DishItem,
+  orientationId: string,
+  rack: RackGridSpec,
+  anchor: { readonly x: number; readonly z: number },
+  placements: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+): IdleGhostPreview {
+  const check = validatePlacement(item, orientationId, rack, anchor.x, anchor.z, placements, itemMap);
+  if (check.ok) {
+    return {
+      x: anchor.x,
+      z: anchor.z,
+      kind: check.hostItemId || check.nestedGuestIds?.length ? "nest" : check.isCrevice ? "crevice" : "valid",
+      reason: null,
+    };
+  }
+  return { x: anchor.x, z: anchor.z, kind: "invalid", reason: check.reason };
+}

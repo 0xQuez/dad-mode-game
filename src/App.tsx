@@ -12,7 +12,7 @@ import { SettingsModal } from "./ui/SettingsModal.tsx";
 import { StartScreen } from "./ui/StartScreen.tsx";
 import { OrientationPanel } from "./ui/OrientationPanel.tsx";
 import { OrientationThumbBaker } from "./ui/OrientationThumbs.tsx";
-import { orientationOptionsFor, pickIdleGhostPreview } from "./state/orientationOptions.ts";
+import { orientationOptionsFor, pickIdleGhostPreview, previewAtAnchor } from "./state/orientationOptions.ts";
 import { FOOTPRINTS } from "./engine/grid/index.ts";
 
 export default function App() {
@@ -61,6 +61,18 @@ export default function App() {
 
   const idlePreview = useMemo(() => {
     if (!orientationActive || !game.selectedItem || !game.selectedOrientationId) return null;
+    const anchor = game.editAnchor;
+    if (anchor && anchor.itemId === game.selectedItem.id) {
+      // Editing: stay at the dish's current spot, red if this orientation doesn't fit there.
+      return previewAtAnchor(
+        game.selectedItem,
+        game.selectedOrientationId,
+        game.racks[game.activeRack],
+        anchor,
+        game.placements,
+        game.itemMap,
+      );
+    }
     return pickIdleGhostPreview(
       game.selectedItem,
       game.selectedOrientationId,
@@ -68,7 +80,7 @@ export default function App() {
       game.placements,
       game.itemMap,
     );
-  }, [orientationActive, game.selectedItem, game.selectedOrientationId, game.racks, game.activeRack, game.placements, game.itemMap]);
+  }, [orientationActive, game.selectedItem, game.selectedOrientationId, game.racks, game.activeRack, game.placements, game.itemMap, game.editAnchor]);
 
   const { cycleSelectedOrientation, setSelectedOrientation, clearSelection, selectedItem, selectedOrientationId } = game;
   useEffect(() => {
@@ -137,6 +149,7 @@ export default function App() {
           onFinishDragToTray={game.finishDragToTray}
           onFinishDragOffRack={game.finishDragOffRack}
           onDragOverTrayChange={game.setDragOverTray}
+          onMoveEditAnchor={game.setEditAnchor}
           onProjectedRacks={setProjectedRacks}
           transitionSample={game.phase === "transition" ? transitionSample : null}
         />
@@ -265,6 +278,13 @@ export default function App() {
           onPick={game.setSelectedOrientation}
           onSnap={game.tickOrientationSnap}
           onClose={game.clearSelection}
+        />
+      )}
+      {orientationActive && idlePreview && (
+        <span
+          hidden
+          data-ghost-anchor={`${idlePreview.x},${idlePreview.z}`}
+          data-ghost-kind={idlePreview.kind}
         />
       )}
       {orientationActive && idlePreview?.kind === "invalid" && idlePreview.reason && !game.hoverCell && !game.blockedFeedback && (
