@@ -21,11 +21,20 @@ export const LOBBY_DAD = {
   headPivotY: 420,
 } as const;
 
-/** Steam sits over the mustard teapot on the left shelf. */
+/**
+ * Steam rises from the mustard teapot on the left shelf.
+ * Lid top is ~y965; the spout tip is ~ (30, 992). The sprite's tail sits
+ * left of its center, so anchorX/anchorY are the tail point, not the box center.
+ */
 export const LOBBY_STEAM = {
-  widthPx: 72,
-  centerX: 140,
-  bottomY: 978,
+  widthPx: 70,
+  heightPx: 70 * (756 / 366),
+  /** Tail of the wisp, in background pixels: just above the lid / spout. */
+  anchorX: 78,
+  /** Box bottom; the visible tail sits a little above this, just over the lid. */
+  anchorY: 992,
+  /** Steam asset tail, as a fraction of sprite width. */
+  tailXRatio: 132 / 366,
   risePx: 40,
 } as const;
 

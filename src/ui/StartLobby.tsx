@@ -163,8 +163,8 @@ export function StartLobby() {
           draggable={false}
           style={{
             width: bgPct(LOBBY_STEAM.widthPx, "x"),
-            left: bgPct(LOBBY_STEAM.centerX - LOBBY_STEAM.widthPx / 2, "x"),
-            top: bgPct(LOBBY_STEAM.bottomY - LOBBY_STEAM.widthPx * (756 / 366), "y"),
+            left: bgPct(LOBBY_STEAM.anchorX - LOBBY_STEAM.widthPx * LOBBY_STEAM.tailXRatio, "x"),
+            top: bgPct(LOBBY_STEAM.anchorY - LOBBY_STEAM.heightPx, "y"),
             ["--steam-rise" as string]: `${-LOBBY_STEAM.risePx * (stage.scale || 1)}px`,
           }}
         />

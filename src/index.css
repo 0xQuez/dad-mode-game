@@ -246,9 +246,9 @@ button:focus-visible {
   50% { opacity: 1; }
 }
 @keyframes lobbySteam {
-  0% { transform: translateY(8px); opacity: 0; }
-  25% { opacity: 0.8; }
-  100% { transform: translateY(var(--steam-rise, -28px)); opacity: 0; }
+  0% { transform: translateY(0); opacity: 0; }
+  18% { opacity: 0.8; }
+  100% { transform: translateY(var(--steam-rise, -14px)); opacity: 0; }
 }
 
 /* DAD MODE title styling — clean A, zero decoration */
