@@ -3,7 +3,7 @@ import {
   flashFinished,
   flashOpacity,
   flashReachedPeak,
-} from "../scene/startKitchen/flashTimeline.ts";
+} from "./flashTimeline.ts";
 
 export function StartFlash({
   active,

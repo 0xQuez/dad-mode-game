@@ -35,14 +35,14 @@ export function StartScreen({
         </button>
       </div>
 
-      {/* Title sits in the calm top ~20% of wall */}
+      {/* Title sits in the plain-wall logo zone at the top of the painting */}
       <div
         className="anim-pop"
         style={{
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
-          marginTop: -8,
+          marginTop: 4,
         }}
       >
         <div className="dad-word" aria-label="DAD MODE">
@@ -62,7 +62,8 @@ export function StartScreen({
           alignItems: "center",
           gap: 10,
           pointerEvents: "auto",
-          paddingBottom: 4,
+          paddingBottom: 2,
+          marginBottom: 2,
         }}
       >
         <button

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GridDishwasherScene } from "./scene/GridDishwasherScene.tsx";
-import { StartKitchenScene } from "./scene/StartKitchenScene.tsx";
+import { StartLobby } from "./ui/StartLobby.tsx";
 import * as music from "./audio/music.ts";
 import type { ProjectedRacks } from "./scene/rackProjection.ts";
 import type { TransitionSample } from "./scene/transitionTimeline.ts";
@@ -170,7 +170,7 @@ export default function App() {
 
   return (
     <main style={{ width: "100%", height: viewportH ? `${viewportH}px` : "100svh", maxHeight: "100svh", position: "relative", overflow: "hidden", touchAction: "none" }}>
-      {showKitchen && <StartKitchenScene />}
+      {showKitchen && <StartLobby />}
       {show3D && (
         <GridDishwasherScene
           phase={game.phase}
