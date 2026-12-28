@@ -4,23 +4,23 @@ import configSource from "./lobbyConfig.ts?raw";
 import screenSource from "./StartScreen.tsx?raw";
 
 describe("painted start lobby", () => {
-  it("uses the illustrated background, banner, and pose frames", () => {
+  it("plays the designer frame loop on a canvas", () => {
     expect(configSource).toMatch(/bg-kitchen\.webp/);
     expect(configSource).toMatch(/banner\.webp/);
-    expect(configSource).toMatch(/pose-sip\.webp/);
-    expect(configSource).toMatch(/pose-scroll-b\.webp/);
-    expect(lobbySource).toMatch(/lobby-dad-frame/);
+    expect(lobbySource).toMatch(/lobby-dad-canvas/);
+    expect(lobbySource).toMatch(/dadFrameSrc/);
     expect(lobbySource).toMatch(/lobby-banner/);
     expect(lobbySource).toMatch(/lobby-dad-shadow/);
     expect(lobbySource).toMatch(/DAD MODE/);
   });
 
-  it("does not mount a WebGL canvas, steam, or the old back-view Dad", () => {
+  it("does not mount a WebGL canvas, steam, or the old pose crossfade", () => {
     expect(lobbySource).not.toMatch(/<Canvas/);
     expect(lobbySource).not.toMatch(/@react-three\/fiber/);
     expect(lobbySource).not.toMatch(/lobby-steam/);
+    expect(lobbySource).not.toMatch(/pose-sip/);
     expect(configSource).not.toMatch(/steam\.webp/);
-    expect(configSource).not.toMatch(/dad\.webp/);
+    expect(configSource).not.toMatch(/pose-hold/);
     expect(screenSource).not.toMatch(/dad-word/);
   });
 });

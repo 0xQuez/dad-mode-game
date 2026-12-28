@@ -170,7 +170,7 @@ button:focus-visible {
   animation: lobbyKenBurns 18s ease-in-out infinite alternate;
 }
 .lobby-bg,
-.lobby-dad-frame,
+.lobby-dad-canvas,
 .lobby-banner {
   display: block;
   width: 100%;
@@ -203,7 +203,8 @@ button:focus-visible {
 .lobby-dad-shadow {
   position: absolute;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.25);
+  background: rgba(30, 25, 15, 0.31);
+  filter: blur(6px);
   pointer-events: none;
 }
 .lobby-pendant-glow {
@@ -218,36 +219,16 @@ button:focus-visible {
   position: absolute;
   pointer-events: none;
 }
-.lobby-dad-rig {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 100%;
-  animation: lobbyBreathe 3s ease-in-out infinite;
-}
-.lobby-dad-frame {
+.lobby-dad-canvas {
   position: absolute;
   inset: 0;
-  opacity: 0;
-  transition: opacity 320ms ease;
-}
-.lobby-dad-frame.is-current {
-  opacity: 1;
 }
 .lobby-root.is-reduced .lobby-stage,
 .lobby-root.is-reduced .lobby-pendant-glow,
-.lobby-root.is-reduced .lobby-dad-rig,
 .lobby-root.is-reduced .lobby-title {
   animation: none;
 }
-.lobby-root.is-reduced .lobby-dad-frame {
-  transition: none;
-}
 
-@keyframes lobbyBreathe {
-  0%, 100% { transform: scaleY(1); }
-  50% { transform: scaleY(1.015); }
-}
 @keyframes lobbyKenBurns {
   from { transform: scale(1); }
   to { transform: scale(1.018); }
