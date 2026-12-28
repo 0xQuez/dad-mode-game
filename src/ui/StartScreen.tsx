@@ -7,6 +7,7 @@ export function StartScreen({
 }) {
   return (
     <div
+      data-start-screen="true"
       style={{
         position: "fixed",
         inset: 0,
@@ -15,11 +16,10 @@ export function StartScreen({
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "space-between",
-        padding: "max(18px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom))",
+        padding: "max(14px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom))",
         pointerEvents: "none",
       }}
     >
-      {/* Top bar with settings gear */}
       <div style={{ width: "100%", maxWidth: 420, display: "flex", justifyContent: "flex-end" }}>
         <button
           type="button"
@@ -35,14 +35,14 @@ export function StartScreen({
         </button>
       </div>
 
-      {/* Title lockup — clean A in DAD, NO tagline */}
+      {/* Title sits in the calm top ~20% of wall */}
       <div
         className="anim-pop"
         style={{
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
-          marginTop: -12,
+          marginTop: -8,
         }}
       >
         <div className="dad-word" aria-label="DAD MODE">
@@ -51,46 +51,8 @@ export function StartScreen({
         <div className="mode-badge">MODE</div>
       </div>
 
-      {/* Decorative soap bubbles floating near the dishwasher */}
-      <div
-        style={{
-          position: "relative",
-          width: "100%",
-          maxWidth: 380,
-          flex: 1,
-          pointerEvents: "none",
-        }}
-      >
-        <div
-          className="anim-bubble"
-          style={{
-            position: "absolute",
-            left: 16,
-            top: "42%",
-            width: 30,
-            height: 30,
-            borderRadius: "50%",
-            border: "2.5px solid rgba(255,255,255,0.8)",
-            background: "radial-gradient(circle at 30% 30%, rgba(255,255,255,0.65), rgba(255,255,255,0.08))",
-          }}
-        />
-        <div
-          className="anim-bubble"
-          style={{
-            position: "absolute",
-            right: 20,
-            top: "54%",
-            width: 22,
-            height: 22,
-            animationDelay: "1.1s",
-            borderRadius: "50%",
-            border: "2px solid rgba(255,255,255,0.75)",
-            background: "radial-gradient(circle at 30% 30%, rgba(255,255,255,0.65), rgba(255,255,255,0.08))",
-          }}
-        />
-      </div>
+      <div style={{ flex: 1 }} />
 
-      {/* Big chunky golden CTA */}
       <div
         style={{
           width: "100%",
@@ -100,6 +62,7 @@ export function StartScreen({
           alignItems: "center",
           gap: 10,
           pointerEvents: "auto",
+          paddingBottom: 4,
         }}
       >
         <button

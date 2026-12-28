@@ -4,7 +4,7 @@ A 3D spatial packing puzzle inspired by Christian's dad and his approach to effi
 
 Sloppy packing still passes for modest points. Elegant packing (tipping cookware on its side, putting plates and glasses on the top rack, nesting a bowl inside an upside-down saucepan, keeping the spray wand clear) earns a 1.0x to 3.0x multiplier.
 
-Runs in desktop and mobile browsers from a single link. Purely client-side (`localStorage` progress, synthesized Web Audio SFX).
+Runs in desktop and mobile browsers from a single link. Purely client-side (`localStorage` progress, synthesized Web Audio SFX, and a procedural lobby music loop — see `src/audio/MUSIC.md`).
 
 ## Status
 
