@@ -1,3 +1,8 @@
+import { stageY, useStageBox } from "./lobbyStage.ts";
+
+/** Bottom 15% of the painting, y 1632..1920. */
+const START_ZONE_TOP_PX = 1632;
+
 export function StartScreen({
   onStart,
   onOpenSettings,
@@ -5,6 +10,9 @@ export function StartScreen({
   onStart: () => void;
   onOpenSettings: () => void;
 }) {
+  const stage = useStageBox();
+  const zoneTop = stage.height ? stageY(stage, START_ZONE_TOP_PX) + 4 : undefined;
+
   return (
     <div
       data-start-screen="true"
@@ -12,21 +20,22 @@ export function StartScreen({
         position: "fixed",
         inset: 0,
         zIndex: 10,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "max(14px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom))",
         pointerEvents: "none",
       }}
     >
-      <div style={{ width: "100%", maxWidth: 420, display: "flex", justifyContent: "flex-end" }}>
+      <div
+        style={{
+          position: "absolute",
+          top: "max(14px, env(safe-area-inset-top))",
+          right: 20,
+          pointerEvents: "auto",
+        }}
+      >
         <button
           type="button"
           className="icon-circle"
           aria-label="Settings"
           onClick={onOpenSettings}
-          style={{ pointerEvents: "auto" }}
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3.2" />
@@ -35,19 +44,17 @@ export function StartScreen({
         </button>
       </div>
 
-      <div style={{ flex: 1 }} />
-
       <div
         style={{
-          width: "100%",
-          maxWidth: 330,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 10,
+          position: "absolute",
+          left: "50%",
+          top: zoneTop ?? "auto",
+          bottom: zoneTop == null ? "max(22px, env(safe-area-inset-bottom))" : undefined,
+          width: "min(330px, calc(100% - 40px))",
+          transform: "translateX(-50%)",
           pointerEvents: "auto",
-          paddingBottom: 2,
-          marginBottom: 2,
+          display: "flex",
+          justifyContent: "center",
         }}
       >
         <button

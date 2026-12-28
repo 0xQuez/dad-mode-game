@@ -3,44 +3,37 @@ export const LOBBY_BG = { width: 1080, height: 1920 } as const;
 
 export const LOBBY_ASSETS = {
   background: "/assets/lobby/bg-kitchen.webp",
-  banner: "/assets/lobby/banner.webp",
 } as const;
 
 /**
- * Full-size loop frames drawn at scale 0.80 → 307×628, top-left (−32, 968).
- * Feet land at (125, 1590), clear of the island.
+ * Full-size 520×1047 frames at scale 1.1204.
+ * Top-left (−6.1, 530.5), display 582.6×1173. Feet anchor (330, 1680).
  */
 export const LOBBY_DAD = {
-  frameW: 384,
-  frameH: 786,
-  widthPx: 307,
-  heightPx: 628,
-  leftPx: -32,
-  topPx: 968,
-} as const;
-
-/** Contact shadow under the boots. Drawn in code, not baked into the frames. */
-export const LOBBY_DAD_SHADOW = {
-  widthPx: 160,
-  heightPx: 26,
-  centerX: 125,
-  centerY: 1590,
+  frameW: 520,
+  frameH: 1047,
+  widthPx: 582.6,
+  heightPx: 1173.0,
+  leftPx: -6.1,
+  topPx: 530.5,
 } as const;
 
 /**
- * Cherry beam, full width. Top-left (0, 233), 1080×247.
- * Pendant cords meet the cups at x 203 / 900, y ~478.
+ * Wide ambient shadow behind Dad. Tight per-boot contact shadows are baked
+ * into each frame, so this is the only shadow the runtime draws.
  */
-export const LOBBY_BANNER = {
-  topPx: 233,
-  heightPx: 247,
-  widthPx: 1080,
+export const LOBBY_DAD_SHADOW = {
+  radiusX: 175,
+  radiusY: 16,
+  centerX: 330,
+  centerY: 1680,
 } as const;
 
-export const LOBBY_PENDANTS = [
-  { x: 292, y: 548, sizePx: 150 },
-  { x: 808, y: 528, sizePx: 150 },
-] as const;
+/** Top calm wall for the DAD MODE lockup. */
+export const LOBBY_LOGO = {
+  zoneTopPx: 0,
+  zoneBottomPx: 422,
+} as const;
 
 export function bgPct(px: number, axis: "x" | "y"): string {
   const span = axis === "x" ? LOBBY_BG.width : LOBBY_BG.height;

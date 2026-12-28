@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DAD_LOOP, dadFrameSrc, loopFrameIndex } from "./dadLoop.ts";
 import {
   LOBBY_ASSETS,
-  LOBBY_BANNER,
-  LOBBY_BG,
   LOBBY_DAD,
   LOBBY_DAD_SHADOW,
-  LOBBY_PENDANTS,
+  LOBBY_LOGO,
   bgPct,
 } from "./lobbyConfig.ts";
+import { useStageBox } from "./lobbyStage.ts";
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
@@ -40,50 +39,6 @@ async function decodeFrame(src: string): Promise<ImageBitmap | HTMLImageElement 
   return img;
 }
 
-function useStageBox() {
-  const [box, setBox] = useState({ width: 0, height: 0, left: 0, top: 0 });
-
-  useEffect(() => {
-    const update = () => {
-      const vw = window.visualViewport?.width ?? window.innerWidth;
-      const vh = window.visualViewport?.height ?? window.innerHeight;
-      const bgAspect = LOBBY_BG.width / LOBBY_BG.height;
-      const viewAspect = vw / Math.max(1, vh);
-      const cover = viewAspect < 0.72;
-      let width: number;
-      let height: number;
-      if (cover) {
-        if (viewAspect > bgAspect) {
-          width = vw;
-          height = vw / bgAspect;
-        } else {
-          height = vh;
-          width = vh * bgAspect;
-        }
-      } else {
-        height = vh;
-        width = vh * bgAspect;
-        if (width > vw) {
-          width = vw;
-          height = vw / bgAspect;
-        }
-      }
-      const left = (vw - width) / 2;
-      const top = cover ? (vh - height) * 0.42 : (vh - height) / 2;
-      setBox({ width, height, left, top });
-    };
-    update();
-    window.addEventListener("resize", update);
-    window.visualViewport?.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("resize", update);
-      window.visualViewport?.removeEventListener("resize", update);
-    };
-  }, []);
-
-  return box;
-}
-
 export function StartLobby() {
   const stage = useStageBox();
   const reduced = useMemo(() => prefersReducedMotion(), []);
@@ -107,11 +62,10 @@ export function StartLobby() {
     let cancelled = false;
     Promise.all([
       loadImage(LOBBY_ASSETS.background),
-      loadImage(LOBBY_ASSETS.banner),
       decodeFrame(dadFrameSrc(0)),
     ]).then((results) => {
       if (cancelled) return;
-      framesRef.current[0] = results[2];
+      framesRef.current[0] = results[1];
       setReady(true);
       draw(0);
     });
@@ -190,7 +144,7 @@ export function StartLobby() {
     };
   }, [loopReady, reduced]);
 
-  const beamFaceCenterY = LOBBY_BANNER.topPx + 87;
+  const logoCenterY = (LOBBY_LOGO.zoneTopPx + LOBBY_LOGO.zoneBottomPx) / 2;
 
   return (
     <div
@@ -214,44 +168,13 @@ export function StartLobby() {
       >
         <img className="lobby-bg" src={LOBBY_ASSETS.background} alt="" draggable={false} />
 
-        <img
-          className="lobby-banner"
-          src={LOBBY_ASSETS.banner}
-          alt=""
-          draggable={false}
-          style={{
-            top: bgPct(LOBBY_BANNER.topPx, "y"),
-            height: bgPct(LOBBY_BANNER.heightPx, "y"),
-          }}
-        />
-
-        <div className="lobby-title" style={{ top: bgPct(beamFaceCenterY, "y") }}>
-          <div className="dad-word" aria-label="DAD MODE">
-            DAD
-          </div>
-          <div className="mode-badge">MODE</div>
-        </div>
-
-        {LOBBY_PENDANTS.map((p) => (
-          <span
-            key={`${p.x}-${p.y}`}
-            className="lobby-pendant-glow"
-            style={{
-              left: bgPct(p.x, "x"),
-              top: bgPct(p.y, "y"),
-              width: bgPct(p.sizePx, "x"),
-              height: bgPct(p.sizePx, "x"),
-            }}
-          />
-        ))}
-
         <span
           className="lobby-dad-shadow"
           style={{
-            left: bgPct(LOBBY_DAD_SHADOW.centerX - LOBBY_DAD_SHADOW.widthPx / 2, "x"),
-            top: bgPct(LOBBY_DAD_SHADOW.centerY - LOBBY_DAD_SHADOW.heightPx / 2, "y"),
-            width: bgPct(LOBBY_DAD_SHADOW.widthPx, "x"),
-            height: bgPct(LOBBY_DAD_SHADOW.heightPx, "y"),
+            left: bgPct(LOBBY_DAD_SHADOW.centerX - LOBBY_DAD_SHADOW.radiusX, "x"),
+            top: bgPct(LOBBY_DAD_SHADOW.centerY - LOBBY_DAD_SHADOW.radiusY, "y"),
+            width: bgPct(LOBBY_DAD_SHADOW.radiusX * 2, "x"),
+            height: bgPct(LOBBY_DAD_SHADOW.radiusY * 2, "y"),
           }}
         />
 
@@ -271,6 +194,13 @@ export function StartLobby() {
             width={DAD_LOOP.frameWidth}
             height={DAD_LOOP.frameHeight}
           />
+        </div>
+
+        <div className="lobby-title" style={{ top: bgPct(logoCenterY, "y") }}>
+          <div className="dad-word" aria-label="DAD MODE">
+            DAD
+          </div>
+          <div className="mode-badge">MODE</div>
         </div>
       </div>
     </div>

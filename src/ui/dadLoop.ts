@@ -1,12 +1,12 @@
-/** Designer loop: 120 frames, 12 fps, 10.0s, play 0..119 and wrap. */
+/** Designer loop: 150 frames, 15 fps, 10.0s, play 0..149 and wrap. */
 export const DAD_LOOP = {
-  fps: 12,
-  frameCount: 120,
-  frameWidth: 384,
-  frameHeight: 786,
-  /** Feet anchor in full-frame pixels. */
-  feetX: 197,
-  feetY: 777,
+  fps: 15,
+  frameCount: 150,
+  frameWidth: 520,
+  frameHeight: 1047,
+  /** Sole-bottom anchor in full-frame pixels. */
+  feetX: 300,
+  feetY: 1026,
 } as const;
 
 export function dadFrameSrc(index: number): string {
