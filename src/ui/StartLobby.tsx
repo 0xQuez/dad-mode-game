@@ -119,7 +119,8 @@ export function StartLobby() {
   }, [frames.scrollB, ready, reduced]);
 
   const activePose: DadPoseId = reduced ? "sip" : pose;
-  const beamCenterY = LOBBY_BANNER.topPx + LOBBY_BANNER.heightPx * 0.32;
+  /** Wood face of the beam, above the cups. Logo may overhang; that's fine. */
+  const beamFaceCenterY = LOBBY_BANNER.topPx + 87;
 
   return (
     <div
@@ -154,8 +155,8 @@ export function StartLobby() {
         />
 
         <div
-          className="lobby-title anim-pop"
-          style={{ top: bgPct(beamCenterY, "y") }}
+          className="lobby-title"
+          style={{ top: bgPct(beamFaceCenterY, "y") }}
         >
           <div className="dad-word" aria-label="DAD MODE">
             DAD

@@ -198,17 +198,7 @@ button:focus-visible {
   align-items: center;
   transform: translate(-50%, -50%);
   pointer-events: none;
-}
-.lobby-title .dad-word {
-  font-size: 38px;
-  -webkit-text-stroke-width: 3px;
-  text-shadow: 0 4px 0 #b8730a, 0 7px 12px rgba(15, 58, 56, 0.25);
-}
-.lobby-title .mode-badge {
-  margin-top: 0;
-  padding: 1px 16px 2px;
-  font-size: 17px;
-  box-shadow: 0 3px 0 #0e5f5a, 0 6px 12px rgba(15, 58, 56, 0.22);
+  animation: lobbyTitlePop 260ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
 }
 .lobby-dad-shadow {
   position: absolute;
@@ -246,7 +236,8 @@ button:focus-visible {
 }
 .lobby-root.is-reduced .lobby-stage,
 .lobby-root.is-reduced .lobby-pendant-glow,
-.lobby-root.is-reduced .lobby-dad-rig {
+.lobby-root.is-reduced .lobby-dad-rig,
+.lobby-root.is-reduced .lobby-title {
   animation: none;
 }
 .lobby-root.is-reduced .lobby-dad-frame {
@@ -260,6 +251,11 @@ button:focus-visible {
 @keyframes lobbyKenBurns {
   from { transform: scale(1); }
   to { transform: scale(1.018); }
+}
+@keyframes lobbyTitlePop {
+  0% { transform: translate(-50%, -50%) scale(0.75); opacity: 0; }
+  65% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 }
 @keyframes lobbyGlow {
   0%, 100% { opacity: 0.55; }
