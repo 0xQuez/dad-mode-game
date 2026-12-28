@@ -1,7 +1,4 @@
-import { stageY, useStageBox } from "./lobbyStage.ts";
-
-/** Bottom 15% of the painting, y 1632..1920. */
-const START_ZONE_TOP_PX = 1632;
+import { useLobbyLayout } from "./lobbyStage.ts";
 
 export function StartScreen({
   onStart,
@@ -10,8 +7,7 @@ export function StartScreen({
   onStart: () => void;
   onOpenSettings: () => void;
 }) {
-  const stage = useStageBox();
-  const zoneTop = stage.height ? stageY(stage, START_ZONE_TOP_PX) + 4 : undefined;
+  const layout = useLobbyLayout();
 
   return (
     <div
@@ -48,8 +44,8 @@ export function StartScreen({
         style={{
           position: "absolute",
           left: "50%",
-          top: zoneTop ?? "auto",
-          bottom: zoneTop == null ? "max(22px, env(safe-area-inset-bottom))" : undefined,
+          top: layout.height ? layout.buttonTop : "auto",
+          bottom: layout.height ? undefined : "max(12px, env(safe-area-inset-bottom))",
           width: "min(330px, calc(100% - 40px))",
           transform: "translateX(-50%)",
           pointerEvents: "auto",
@@ -59,13 +55,8 @@ export function StartScreen({
       >
         <button
           type="button"
-          className="btn-3d btn-gold anim-pulse-gold"
+          className="btn-3d btn-gold anim-pulse-gold lobby-start-btn"
           onClick={onStart}
-          style={{
-            width: "100%",
-            padding: "16px 28px",
-            fontSize: 25,
-          }}
         >
           Tap to start
         </button>

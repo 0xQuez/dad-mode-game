@@ -1,4 +1,6 @@
 :root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --font-display: "Baloo 2", system-ui, -apple-system, sans-serif;
   --teal-bg: #1f9d95;
   --teal-dark: #157a74;
@@ -181,6 +183,12 @@ button:focus-visible {
 .lobby-bg {
   position: absolute;
   inset: 0;
+}
+.lobby-start-btn {
+  width: 100%;
+  min-height: 47px;
+  padding: 10px 26px;
+  font-size: 22px;
 }
 .lobby-title {
   position: absolute;

@@ -1,3 +1,5 @@
+import { LOBBY_ASSETS } from "./lobbyConfig.ts";
+
 /** Designer loop: 150 frames, 15 fps, 10.0s, play 0..149 and wrap. */
 export const DAD_LOOP = {
   fps: 15,
@@ -11,7 +13,7 @@ export const DAD_LOOP = {
 
 export function dadFrameSrc(index: number): string {
   const clamped = Math.max(0, Math.min(DAD_LOOP.frameCount - 1, Math.floor(index)));
-  return `/assets/lobby/dad/dad_${String(clamped).padStart(3, "0")}.webp`;
+  return `${LOBBY_ASSETS.frames}/dad_${String(clamped).padStart(3, "0")}.webp`;
 }
 
 /** Time-based frame index. Elapsed time wraps across the 10s loop. */

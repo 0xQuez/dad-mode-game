@@ -1,8 +1,12 @@
 /** Painted lobby layout. All positions are pixels in the 1080×1920 background. */
 export const LOBBY_BG = { width: 1080, height: 1920 } as const;
 
+/** Versioned so a returning browser cannot mix this kitchen with an older file at the same URL. */
+export const LOBBY_ASSET_VERSION = "v9";
+
 export const LOBBY_ASSETS = {
-  background: "/assets/lobby/bg-kitchen.webp",
+  background: `/lobby/${LOBBY_ASSET_VERSION}/bg-kitchen.webp`,
+  frames: `/lobby/${LOBBY_ASSET_VERSION}/frames`,
 } as const;
 
 /**

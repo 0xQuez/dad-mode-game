@@ -15,7 +15,7 @@ describe("dad frame loop", () => {
   });
 
   it("names frames dad_000 through dad_149", () => {
-    expect(dadFrameSrc(0)).toBe("/assets/lobby/dad/dad_000.webp");
-    expect(dadFrameSrc(149)).toBe("/assets/lobby/dad/dad_149.webp");
+    expect(dadFrameSrc(0)).toBe("/lobby/v9/frames/dad_000.webp");
+    expect(dadFrameSrc(149)).toBe("/lobby/v9/frames/dad_149.webp");
   });
 });

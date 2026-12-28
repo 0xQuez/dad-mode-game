@@ -4,10 +4,9 @@ import {
   LOBBY_ASSETS,
   LOBBY_DAD,
   LOBBY_DAD_SHADOW,
-  LOBBY_LOGO,
   bgPct,
 } from "./lobbyConfig.ts";
-import { useStageBox } from "./lobbyStage.ts";
+import { useLobbyLayout } from "./lobbyStage.ts";
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
@@ -40,7 +39,7 @@ async function decodeFrame(src: string): Promise<ImageBitmap | HTMLImageElement 
 }
 
 export function StartLobby() {
-  const stage = useStageBox();
+  const stage = useLobbyLayout();
   const reduced = useMemo(() => prefersReducedMotion(), []);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const framesRef = useRef<(ImageBitmap | HTMLImageElement | null)[]>([]);
@@ -144,7 +143,7 @@ export function StartLobby() {
     };
   }, [loopReady, reduced]);
 
-  const logoCenterY = (LOBBY_LOGO.zoneTopPx + LOBBY_LOGO.zoneBottomPx) / 2;
+  const logoCenterY = stage.logoCenterPx;
 
   return (
     <div

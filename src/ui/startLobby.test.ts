@@ -5,7 +5,9 @@ import screenSource from "./StartScreen.tsx?raw";
 
 describe("painted start lobby", () => {
   it("plays the designer frame loop on a canvas", () => {
-    expect(configSource).toMatch(/bg-kitchen\.webp/);
+    expect(configSource).toMatch(/\/lobby\/\$\{LOBBY_ASSET_VERSION\}\/bg-kitchen\.webp/);
+    expect(configSource).toMatch(/LOBBY_ASSET_VERSION = "v9"/);
+    expect(configSource).not.toMatch(/\/assets\/lobby\//);
     expect(lobbySource).toMatch(/lobby-dad-canvas/);
     expect(lobbySource).toMatch(/dadFrameSrc/);
     expect(lobbySource).toMatch(/lobby-dad-shadow/);
