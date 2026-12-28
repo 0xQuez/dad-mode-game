@@ -1,21 +1,41 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  DAD_POSE_TIMELINE,
+  poseAt,
+  type DadPoseId,
+} from "./dadPoseTimeline.ts";
+import {
   LOBBY_ASSETS,
+  LOBBY_BANNER,
   LOBBY_BG,
   LOBBY_DAD,
+  LOBBY_DAD_SHADOW,
   LOBBY_PENDANTS,
-  LOBBY_STEAM,
+  LOBBY_POSE_ASSETS,
   bgPct,
-  dadWidthPx,
 } from "./lobbyConfig.ts";
+
+const POSE_IDS = Object.keys(LOBBY_POSE_ASSETS) as DadPoseId[];
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const decoded = img.decode ? img.decode().then(() => img).catch(() => img) : Promise.resolve(img);
+      void decoded.then((ready) => resolve(ready));
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 function useStageBox() {
-  const [box, setBox] = useState({ width: 0, height: 0, left: 0, top: 0, scale: 1, cover: true });
+  const [box, setBox] = useState({ width: 0, height: 0, left: 0, top: 0 });
 
   useEffect(() => {
     const update = () => {
@@ -23,8 +43,6 @@ function useStageBox() {
       const vh = window.visualViewport?.height ?? window.innerHeight;
       const bgAspect = LOBBY_BG.width / LOBBY_BG.height;
       const viewAspect = vw / Math.max(1, vh);
-      // Portrait phones: cover, anchored so the sink / Dad band stays centered.
-      // Wider screens: letterbox the 9:16 painting over a blurred fill.
       const cover = viewAspect < 0.72;
       let width: number;
       let height: number;
@@ -45,10 +63,8 @@ function useStageBox() {
         }
       }
       const left = (vw - width) / 2;
-      // Cover crop: bias slightly downward so the sink and Dad stay in frame
-      // and the plain wall still holds the logo.
       const top = cover ? (vh - height) * 0.42 : (vh - height) / 2;
-      setBox({ width, height, left, top, scale: width / LOBBY_BG.width, cover });
+      setBox({ width, height, left, top });
     };
     update();
     window.addEventListener("resize", update);
@@ -66,24 +82,23 @@ export function StartLobby() {
   const stage = useStageBox();
   const reduced = useMemo(() => prefersReducedMotion(), []);
   const [ready, setReady] = useState(false);
-  const [hmm, setHmm] = useState(false);
-  const layered = Boolean(LOBBY_ASSETS.dadHead && LOBBY_ASSETS.dadBody);
+  const [frames, setFrames] = useState<Partial<Record<DadPoseId, string>>>({});
+  const [pose, setPose] = useState<DadPoseId>(reduced ? "sip" : "hold");
 
   useEffect(() => {
     let cancelled = false;
-    const urls = [LOBBY_ASSETS.background, LOBBY_ASSETS.dadHead, LOBBY_ASSETS.dadBody, LOBBY_ASSETS.steam];
-    Promise.all(
-      urls.map(
-        (src) =>
-          new Promise<void>((resolve) => {
-            const img = new Image();
-            img.onload = () => resolve();
-            img.onerror = () => resolve();
-            img.src = src;
-          }),
-      ),
-    ).then(() => {
-      if (!cancelled) setReady(true);
+    Promise.all([
+      loadImage(LOBBY_ASSETS.background),
+      loadImage(LOBBY_ASSETS.banner),
+      ...POSE_IDS.map(async (id) => [id, await loadImage(LOBBY_POSE_ASSETS[id])] as const),
+    ]).then((results) => {
+      if (cancelled) return;
+      const loaded: Partial<Record<DadPoseId, string>> = {};
+      for (const entry of results.slice(2) as [DadPoseId, HTMLImageElement | null][]) {
+        if (entry[1]) loaded[entry[0]] = LOBBY_POSE_ASSETS[entry[0]];
+      }
+      setFrames(loaded);
+      setReady(true);
     });
     return () => {
       cancelled = true;
@@ -91,31 +106,20 @@ export function StartLobby() {
   }, []);
 
   useEffect(() => {
-    if (reduced || !layered) return;
-    let alive = true;
-    let timer = 0;
-    const schedule = () => {
-      const wait = 6000 + Math.random() * 2000;
-      timer = window.setTimeout(() => {
-        if (!alive) return;
-        setHmm(true);
-        timer = window.setTimeout(() => {
-          if (!alive) return;
-          setHmm(false);
-          schedule();
-        }, 600);
-      }, wait);
+    if (!ready || reduced) return;
+    const start = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const next = poseAt(DAD_POSE_TIMELINE, now - start, Boolean(frames.scrollB));
+      setPose((prev) => (prev === next ? prev : next));
+      raf = window.requestAnimationFrame(tick);
     };
-    schedule();
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [layered, reduced]);
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [frames.scrollB, ready, reduced]);
 
-  const dadW = dadWidthPx();
-  const pivotX = `${((LOBBY_DAD.headPivotX / LOBBY_DAD.frameW) * 100).toFixed(2)}%`;
-  const pivotY = `${((LOBBY_DAD.headPivotY / LOBBY_DAD.frameH) * 100).toFixed(2)}%`;
+  const activePose: DadPoseId = reduced ? "sip" : pose;
+  const beamCenterY = LOBBY_BANNER.topPx + LOBBY_BANNER.heightPx * 0.32;
 
   return (
     <div
@@ -136,12 +140,28 @@ export function StartLobby() {
           top: stage.top,
         }}
       >
+        <img className="lobby-bg" src={LOBBY_ASSETS.background} alt="" draggable={false} />
+
         <img
-          className="lobby-bg"
-          src={LOBBY_ASSETS.background}
+          className="lobby-banner"
+          src={LOBBY_ASSETS.banner}
           alt=""
           draggable={false}
+          style={{
+            top: bgPct(LOBBY_BANNER.topPx, "y"),
+            height: bgPct(LOBBY_BANNER.heightPx, "y"),
+          }}
         />
+
+        <div
+          className="lobby-title anim-pop"
+          style={{ top: bgPct(beamCenterY, "y") }}
+        >
+          <div className="dad-word" aria-label="DAD MODE">
+            DAD
+          </div>
+          <div className="mode-badge">MODE</div>
+        </div>
 
         {LOBBY_PENDANTS.map((p) => (
           <span
@@ -156,42 +176,37 @@ export function StartLobby() {
           />
         ))}
 
-        <img
-          className="lobby-steam"
-          src={LOBBY_ASSETS.steam}
-          alt=""
-          draggable={false}
+        <span
+          className="lobby-dad-shadow"
           style={{
-            width: bgPct(LOBBY_STEAM.widthPx, "x"),
-            left: bgPct(LOBBY_STEAM.anchorX - LOBBY_STEAM.widthPx * LOBBY_STEAM.tailXRatio, "x"),
-            top: bgPct(LOBBY_STEAM.anchorY - LOBBY_STEAM.heightPx, "y"),
-            ["--steam-rise" as string]: `${-LOBBY_STEAM.risePx * (stage.scale || 1)}px`,
+            left: bgPct(LOBBY_DAD_SHADOW.centerX - LOBBY_DAD_SHADOW.widthPx / 2, "x"),
+            top: bgPct(LOBBY_DAD_SHADOW.centerY - LOBBY_DAD_SHADOW.heightPx / 2, "y"),
+            width: bgPct(LOBBY_DAD_SHADOW.widthPx, "x"),
+            height: bgPct(LOBBY_DAD_SHADOW.heightPx, "y"),
           }}
         />
 
         <div
-          className={`lobby-dad${hmm ? " is-hmm" : ""}`}
+          className="lobby-dad"
+          data-dad-pose={activePose}
           style={{
             left: bgPct(LOBBY_DAD.leftPx, "x"),
             top: bgPct(LOBBY_DAD.topPx, "y"),
-            width: bgPct(dadW, "x"),
+            width: bgPct(LOBBY_DAD.widthPx, "x"),
             height: bgPct(LOBBY_DAD.heightPx, "y"),
           }}
         >
           <div className="lobby-dad-rig">
-            {layered ? (
-              <>
+            {POSE_IDS.map((id) =>
+              frames[id] ? (
                 <img
-                  className="lobby-dad-head"
-                  src={LOBBY_ASSETS.dadHead}
+                  key={id}
+                  className={`lobby-dad-frame${activePose === id || (!frames[activePose] && id === "hold") ? " is-current" : ""}`}
+                  src={frames[id]}
                   alt=""
                   draggable={false}
-                  style={{ transformOrigin: `${pivotX} ${pivotY}` }}
                 />
-                <img className="lobby-dad-body" src={LOBBY_ASSETS.dadBody} alt="" draggable={false} />
-              </>
-            ) : (
-              <img className="lobby-dad-full" src={LOBBY_ASSETS.dad} alt="" draggable={false} />
+              ) : null,
             )}
           </div>
         </div>

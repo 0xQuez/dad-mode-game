@@ -35,22 +35,6 @@ export function StartScreen({
         </button>
       </div>
 
-      {/* Title sits in the plain-wall logo zone at the top of the painting */}
-      <div
-        className="anim-pop"
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          marginTop: 4,
-        }}
-      >
-        <div className="dad-word" aria-label="DAD MODE">
-          DAD
-        </div>
-        <div className="mode-badge">MODE</div>
-      </div>
-
       <div style={{ flex: 1 }} />
 
       <div

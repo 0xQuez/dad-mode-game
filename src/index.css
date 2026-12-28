@@ -170,10 +170,8 @@ button:focus-visible {
   animation: lobbyKenBurns 18s ease-in-out infinite alternate;
 }
 .lobby-bg,
-.lobby-dad-head,
-.lobby-dad-body,
-.lobby-dad-full,
-.lobby-steam {
+.lobby-dad-frame,
+.lobby-banner {
   display: block;
   width: 100%;
   height: 100%;
@@ -185,19 +183,45 @@ button:focus-visible {
   position: absolute;
   inset: 0;
 }
+.lobby-banner {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.lobby-title {
+  position: absolute;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.lobby-title .dad-word {
+  font-size: 38px;
+  -webkit-text-stroke-width: 3px;
+  text-shadow: 0 4px 0 #b8730a, 0 7px 12px rgba(15, 58, 56, 0.25);
+}
+.lobby-title .mode-badge {
+  margin-top: 0;
+  padding: 1px 16px 2px;
+  font-size: 17px;
+  box-shadow: 0 3px 0 #0e5f5a, 0 6px 12px rgba(15, 58, 56, 0.22);
+}
+.lobby-dad-shadow {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
 .lobby-pendant-glow {
   position: absolute;
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 231, 176, 0.55) 0%, rgba(255, 214, 140, 0.18) 42%, rgba(255, 214, 140, 0) 72%);
   animation: lobbyGlow 3.6s ease-in-out infinite;
-  pointer-events: none;
-}
-.lobby-steam {
-  position: absolute;
-  height: auto;
-  opacity: 0;
-  animation: lobbySteam 4.8s ease-in-out infinite;
   pointer-events: none;
 }
 .lobby-dad {
@@ -211,26 +235,22 @@ button:focus-visible {
   transform-origin: 50% 100%;
   animation: lobbyBreathe 3s ease-in-out infinite;
 }
-.lobby-dad-head,
-.lobby-dad-body,
-.lobby-dad-full {
+.lobby-dad-frame {
   position: absolute;
   inset: 0;
+  opacity: 0;
+  transition: opacity 320ms ease;
 }
-.lobby-dad-head {
-  transition: transform 280ms ease;
-}
-.lobby-dad.is-hmm .lobby-dad-head {
-  transform: rotate(-3.6deg);
+.lobby-dad-frame.is-current {
+  opacity: 1;
 }
 .lobby-root.is-reduced .lobby-stage,
 .lobby-root.is-reduced .lobby-pendant-glow,
-.lobby-root.is-reduced .lobby-steam,
 .lobby-root.is-reduced .lobby-dad-rig {
   animation: none;
 }
-.lobby-root.is-reduced .lobby-steam {
-  opacity: 0.35;
+.lobby-root.is-reduced .lobby-dad-frame {
+  transition: none;
 }
 
 @keyframes lobbyBreathe {
@@ -244,11 +264,6 @@ button:focus-visible {
 @keyframes lobbyGlow {
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
-}
-@keyframes lobbySteam {
-  0% { transform: translateY(0); opacity: 0; }
-  18% { opacity: 0.8; }
-  100% { transform: translateY(var(--steam-rise, -14px)); opacity: 0; }
 }
 
 /* DAD MODE title styling — clean A, zero decoration */

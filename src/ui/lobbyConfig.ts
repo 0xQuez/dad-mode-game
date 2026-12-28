@@ -3,39 +3,47 @@ export const LOBBY_BG = { width: 1080, height: 1920 } as const;
 
 export const LOBBY_ASSETS = {
   background: "/assets/lobby/bg-kitchen.webp",
-  dad: "/assets/lobby/dad.webp",
-  dadHead: "/assets/lobby/dad-head.webp",
-  dadBody: "/assets/lobby/dad-body.webp",
-  steam: "/assets/lobby/steam.webp",
+  banner: "/assets/lobby/banner.webp",
 } as const;
 
-/** Placement from the designer composite: Dad 540px tall, top-left (284, 960), feet ~y1500. */
-export const LOBBY_DAD = {
-  frameW: 778,
-  frameH: 1804,
-  heightPx: 540,
-  leftPx: 284,
-  topPx: 960,
-  /** Neck pivot in the shared 778×1804 Dad frame. */
-  headPivotX: 330,
-  headPivotY: 420,
+/** Pose frames share one 900×1120 canvas. Boots sit at (450, 1080) in every frame. */
+export const LOBBY_POSE_ASSETS = {
+  sip: "/assets/lobby/pose-sip.webp",
+  hold: "/assets/lobby/pose-hold.webp",
+  phoneOut: "/assets/lobby/pose-phone-out.webp",
+  scroll: "/assets/lobby/pose-scroll.webp",
+  scrollB: "/assets/lobby/pose-scroll-b.webp",
 } as const;
 
 /**
- * Steam rises from the mustard teapot on the left shelf.
- * Lid top is ~y965; the spout tip is ~ (30, 992). The sprite's tail sits
- * left of its center, so anchorX/anchorY are the tail point, not the box center.
+ * Scale 0.59 → 531×660, top-left (−25, 927).
+ * Feet land near (240, 1565); hips rest on the left counter run.
  */
-export const LOBBY_STEAM = {
-  widthPx: 70,
-  heightPx: 70 * (756 / 366),
-  /** Tail of the wisp, in background pixels: just above the lid / spout. */
-  anchorX: 78,
-  /** Box bottom; the visible tail sits a little above this, just over the lid. */
-  anchorY: 992,
-  /** Steam asset tail, as a fraction of sprite width. */
-  tailXRatio: 132 / 366,
-  risePx: 40,
+export const LOBBY_DAD = {
+  frameW: 900,
+  frameH: 1120,
+  widthPx: 531,
+  heightPx: 660,
+  leftPx: -25,
+  topPx: 927,
+} as const;
+
+/** Soft contact shadow under the boots. */
+export const LOBBY_DAD_SHADOW = {
+  widthPx: 150,
+  heightPx: 28,
+  centerX: 240,
+  centerY: 1568,
+} as const;
+
+/**
+ * Cherry beam, full width. Top-left (0, 233), 1080×247.
+ * Pendant cords meet the cups at x 203 / 900, y ~478.
+ */
+export const LOBBY_BANNER = {
+  topPx: 233,
+  heightPx: 247,
+  widthPx: 1080,
 } as const;
 
 export const LOBBY_PENDANTS = [
@@ -46,8 +54,4 @@ export const LOBBY_PENDANTS = [
 export function bgPct(px: number, axis: "x" | "y"): string {
   const span = axis === "x" ? LOBBY_BG.width : LOBBY_BG.height;
   return `${((px / span) * 100).toFixed(3)}%`;
-}
-
-export function dadWidthPx(): number {
-  return (LOBBY_DAD.frameW * LOBBY_DAD.heightPx) / LOBBY_DAD.frameH;
 }
