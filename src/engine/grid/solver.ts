@@ -10,7 +10,7 @@ import type {
 } from "./types.ts";
 import { buildRacksForLevel, GRID_COLS } from "./rackGrid.ts";
 import { FOOTPRINTS, getFootprint, maxHeightCm } from "./footprints.ts";
-import { validatePlacement } from "./validate.ts";
+import { canRestOnFlatUtensil, validatePlacement } from "./validate.ts";
 
 export interface SolveOptions {
   /** Optional upper bound on total occupied units (used to prove UNSAT at A* - 1). */
@@ -75,7 +75,7 @@ function canEverNest(guest: DishItem, host: DishItem): boolean {
         }
       }
     }
-    if (!hfp.flatStackable) {
+    if (!hfp.flatStackable && canRestOnFlatUtensil(hfp)) {
       const hostSet = new Set(hfp.cells.map((c) => `${c.dx},${c.dz}`));
       for (const gfp of FOOTPRINTS[guest.archetype]) {
         if (!gfp.flatStackable) continue;
@@ -137,7 +137,7 @@ function findGuestPlacements(
           }
         }
       }
-      if (gfp.flatStackable && !hostFp.flatStackable) {
+      if (gfp.flatStackable && canRestOnFlatUtensil(hostFp)) {
         for (const cell of hostFp.cells) {
           const gx = hostPlacement.x + cell.dx;
           const gz = hostPlacement.z + cell.dz;

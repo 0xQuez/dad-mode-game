@@ -16,7 +16,7 @@ export const GRID_LEVELS: readonly LevelGridConfig[] = [
     index: 1,
     name: "Sunday Basics",
     blurb: "A saucepan, a bowl, three cobalt small plates, and a spatula. Pack them tight!",
-    teaches: "Nest the bowl under the saucepan, group the 3 cobalt plates together, and tuck the spatula into a 1-unit crevice or under a dish.",
+    teaches: "Nest the bowl under the saucepan, group the 3 cobalt plates together, and tuck the spatula into a crevice beside the plates.",
     foldedProngBanks: [],
     items: [
       dish("pot", "saucepan", "steel", "Saucepan"),
@@ -69,7 +69,7 @@ export const GRID_LEVELS: readonly LevelGridConfig[] = [
     index: 4,
     name: "Baking Sheet Trap",
     blurb: "Stand the sheet on edge so it doesn't swallow the bottom rack, then nest ramekins and bowls.",
-    teaches: "An upright baking sheet uses 9 units instead of 45; nest ramekins inside the tall glass or saucepan and tuck the spatula underneath.",
+    teaches: "An upright baking sheet uses 9 units instead of 45; nest ramekins inside the tall glass or saucepan and tuck the spatula under the saucepan.",
     foldedProngBanks: ["bottom-back-right"],
     items: [
       dish("sheet", "bakingSheet", "steel", "Baking Sheet"),
@@ -86,7 +86,7 @@ export const GRID_LEVELS: readonly LevelGridConfig[] = [
     index: 5,
     name: "Thanksgiving Boss Load",
     blurb: "The whole holiday load: pots, skillet, baking sheet, dinner & small plates, glassware, ramekin, spatula, and silverware.",
-    teaches: "Combine every technique across both racks: on-edge cookware, hollow nesting, matching sets, flat-stacking, and basket silverware.",
+    teaches: "Combine every technique across both racks: on-edge cookware, hollow nesting, matching sets, tucking the spatula under a mug, and basket silverware.",
     foldedProngBanks: ["bottom-back-right"],
     items: [
       dish("pot", "saucepan", "steel", "Saucepan"),

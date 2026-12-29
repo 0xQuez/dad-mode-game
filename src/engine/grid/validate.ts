@@ -209,6 +209,51 @@ export function computeDishSeatYCm(
   return seatY;
 }
 
+/** Hollow upside-down dishes may sit over a spatula; plates and solid cookware may not. */
+export function canRestOnFlatUtensil(fp: FootprintDef): boolean {
+  return Boolean(fp.allowsUtensilTuck);
+}
+
+function unstableRestReason(fp: FootprintDef): string {
+  if (fp.archetype === "smallPlate" || fp.archetype === "dinnerPlate") {
+    return "Plate needs a firm rest";
+  }
+  return "Needs a firm rest";
+}
+
+/**
+ * A spatula overlapping a plate or other solid dish is insecure, whichever piece was placed first.
+ * Nesting into a hollow cavity is handled separately and is not treated as resting on the utensil.
+ */
+function unstableUtensilRest(
+  fp: FootprintDef,
+  overlappingHosts: readonly GridPlacement[],
+  itemMap: ReadonlyMap<string, DishItem>,
+): DropValidation | null {
+  if (fp.flatStackable) {
+    for (const other of overlappingHosts) {
+      const oItem = itemMap.get(other.itemId);
+      if (!oItem) continue;
+      const oFp = getFootprint(oItem.archetype, other.orientationId);
+      if (oFp.flatStackable) continue;
+      if (!canRestOnFlatUtensil(oFp)) {
+        return { ok: false, code: "UNSTABLE_REST", reason: unstableRestReason(oFp) };
+      }
+    }
+    return null;
+  }
+
+  const overlapsUtensil = overlappingHosts.some((other) => {
+    const oItem = itemMap.get(other.itemId);
+    if (!oItem) return false;
+    return Boolean(getFootprint(oItem.archetype, other.orientationId).flatStackable);
+  });
+  if (overlapsUtensil && !canRestOnFlatUtensil(fp)) {
+    return { ok: false, code: "UNSTABLE_REST", reason: unstableRestReason(fp) };
+  }
+  return null;
+}
+
 export function validatePlacement(
   item: DishItem,
   orientationId: string,
@@ -284,6 +329,9 @@ export function validatePlacement(
   let seatYCm = 0;
 
   if (hasMaterialOverlap) {
+    const unstable = unstableUtensilRest(fp, overlappingHosts, itemMap);
+    if (unstable) return unstable;
+
     // Case A: new item is a guest dropping into an already-placed host
     let matchedHost: { hostItemId: string; seatYCm: number } | null = null;
     for (const cand of overlappingHosts) {
@@ -356,7 +404,7 @@ export function validatePlacement(
       }
 
       if (!resolvedByHostNest) {
-        // Case C: stacking a non-flat dish on top of one or more flatStackable items (e.g. bowl or tall glass over spatula)
+        // Case C: stacking a hollow dish on top of one or more flatStackable items (e.g. bowl, mug, or tall glass over spatula)
         if (
           !fp.flatStackable &&
           overlappingHosts.every((o) => {
