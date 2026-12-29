@@ -60,8 +60,14 @@ export interface FootprintDef {
   readonly prongMode?: "slot" | "hollow" | "restOnTips";
   /** Inner vertical clearance (cm) available to enclose prongs when prongMode === "hollow". */
   readonly hollowInnerHeightCm?: number;
-  /** True for thin flat items (spatula, future knives/tongs) that other dishes may rest on top of if height fits. */
+  /** True for thin flat items (spatula, future knives/tongs) that hollow dishes may rest on top of if height fits. */
   readonly flatStackable?: boolean;
+  /**
+   * True when a thin utensil may tuck under this pose.
+   * Upside-down hollow dishes (mug, bowl, glass, saucepan, ramekin) can sit over a spatula;
+   * plates and on-edge / flat solid cookware cannot — they need a firm rest on the rack.
+   */
+  readonly allowsUtensilTuck?: boolean;
   /** Intrinsic physical volume in cm^3 (invariant across poses). */
   readonly volumeCm3: number;
 }
@@ -138,7 +144,8 @@ export type DropErrorCode =
   | "PRONG_CLIP"
   | "TOO_TALL"
   | "SPRAY_ARM_BLOCKED"
-  | "OVERLAP";
+  | "OVERLAP"
+  | "UNSTABLE_REST";
 
 export type DropValidation =
   | { readonly ok: true; readonly hostItemId?: string; readonly nestedGuestIds?: readonly string[]; readonly isCrevice?: boolean }

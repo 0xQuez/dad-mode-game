@@ -8,10 +8,10 @@ import { countOccupiedUnits, scoreGridLoad } from "../scoring.ts";
 import type { GridPlacement, LevelOptimum } from "../types.ts";
 
 const EXPECTED_OPTIMA: Record<string, number> = {
-  "sunday-basics": 39,
+  "sunday-basics": 42,
   "clearance-check": 53,
   "dinner-party": 64,
-  "baking-sheet-trap": 41,
+  "baking-sheet-trap": 42,
   "thanksgiving-boss": 80,
 };
 

@@ -84,6 +84,7 @@ function makeSaucepan(dir: "S" | "N" | "E" | "W", label: string): FootprintDef {
     allowedRacks: ["bottom"],
     prongMode: "hollow",
     hollowInnerHeightCm: 8.2,
+    allowsUtensilTuck: true,
     volumeCm3: 3200,
   };
 }
@@ -129,6 +130,7 @@ function makeMug(dir: "E" | "W" | "S" | "N", label: string): FootprintDef {
     allowedRacks: ["top", "bottom"],
     prongMode: "hollow",
     hollowInnerHeightCm: 8.5,
+    allowsUtensilTuck: true,
     volumeCm3: 480,
   };
 }
@@ -188,6 +190,7 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
       allowedRacks: ["top", "bottom"],
       prongMode: "hollow",
       hollowInnerHeightCm: 4.2,
+      allowsUtensilTuck: true,
       volumeCm3: 750,
     },
   ],
@@ -258,6 +261,7 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
       allowedRacks: ["top", "bottom"],
       prongMode: "hollow",
       hollowInnerHeightCm: 12.5,
+      allowsUtensilTuck: true,
       volumeCm3: 520,
     },
   ],
@@ -301,6 +305,7 @@ export const FOOTPRINTS: Record<ArchetypeId, readonly FootprintDef[]> = {
       allowedRacks: ["top", "bottom"],
       prongMode: "hollow",
       hollowInnerHeightCm: 4.0,
+      allowsUtensilTuck: true,
       volumeCm3: 180,
     },
   ],
