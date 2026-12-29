@@ -4,8 +4,8 @@ import playerSource from "./dadVideoPlayer.ts?raw";
 
 describe("packed dad video", () => {
   it("loads the versioned packed loop and still", () => {
-    expect(DAD_VIDEO.src).toBe("/lobby/v10/dad-packed.mp4");
-    expect(DAD_VIDEO.poster).toBe("/lobby/v10/dad-still.webp");
+    expect(DAD_VIDEO.src).toBe("/lobby/v11/dad-packed.mp4");
+    expect(DAD_VIDEO.poster).toBe("/lobby/v11/dad-still.webp");
     expect(DAD_VIDEO.contentWidth).toBe(520);
     expect(DAD_VIDEO.contentHeight).toBe(1047);
   });

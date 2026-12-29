@@ -1,7 +1,7 @@
 /** Packed H.264 loop: straight color on the left, grayscale alpha on the right. */
 export const DAD_VIDEO = {
-  src: "/lobby/v10/dad-packed.mp4",
-  poster: "/lobby/v10/dad-still.webp",
+  src: "/lobby/v11/dad-packed.mp4",
+  poster: "/lobby/v11/dad-still.webp",
   contentWidth: 520,
   contentHeight: 1047,
 } as const;

@@ -13,7 +13,8 @@ describe("painted start lobby", () => {
   it("plays the packed Dad video on a WebGL canvas", () => {
     expect(configSource).toMatch(/\/lobby\/\$\{LOBBY_ASSET_VERSION\}\/bg-kitchen\.webp/);
     expect(configSource).not.toMatch(/\/assets\/lobby\//);
-    expect(playerSource).toMatch(/\/lobby\/v10\/dad-packed\.mp4/);
+    expect(playerSource).toMatch(/\/lobby\/v11\/dad-packed\.mp4/);
+    expect(playerSource).not.toMatch(/\/lobby\/v10\//);
     expect(playerSource).toMatch(/getContext\("webgl"/);
     expect(playerSource).not.toMatch(/getImageData/);
     expect(lobbySource).toMatch(/lobby-dad-canvas/);
