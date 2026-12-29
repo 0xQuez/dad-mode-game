@@ -212,9 +212,18 @@ button:focus-visible {
   position: absolute;
   pointer-events: none;
 }
-.lobby-dad-canvas {
+.lobby-dad-canvas,
+.lobby-dad-poster {
   position: absolute;
   inset: 0;
+}
+.lobby-dad-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 .lobby-root.is-reduced .lobby-stage,
 .lobby-root.is-reduced .lobby-title {

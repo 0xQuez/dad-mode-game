@@ -6,7 +6,6 @@ export const LOBBY_ASSET_VERSION = "v9";
 
 export const LOBBY_ASSETS = {
   background: `/lobby/${LOBBY_ASSET_VERSION}/bg-kitchen.webp`,
-  frames: `/lobby/${LOBBY_ASSET_VERSION}/frames`,
 } as const;
 
 /**

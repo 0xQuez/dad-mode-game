@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DAD_LOOP, dadFrameSrc, loopFrameIndex } from "./dadLoop.ts";
+import { DAD_VIDEO, playDadVideo } from "./dadVideoPlayer.ts";
 import {
   LOBBY_ASSETS,
   LOBBY_DAD,
@@ -25,48 +25,19 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-async function decodeFrame(src: string): Promise<ImageBitmap | HTMLImageElement | null> {
-  const img = await loadImage(src);
-  if (!img) return null;
-  if (typeof createImageBitmap === "function") {
-    try {
-      return await createImageBitmap(img);
-    } catch {
-      return img;
-    }
-  }
-  return img;
-}
-
 export function StartLobby() {
   const stage = useLobbyLayout();
   const reduced = useMemo(() => prefersReducedMotion(), []);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const framesRef = useRef<(ImageBitmap | HTMLImageElement | null)[]>([]);
+  const dadRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
-  const [loopReady, setLoopReady] = useState(false);
-  const [frame, setFrame] = useState(0);
-
-  const draw = (index: number) => {
-    const canvas = canvasRef.current;
-    const source = framesRef.current[index];
-    if (!canvas || !source) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  };
+  const [playing, setPlaying] = useState(false);
+  const [fallback, setFallback] = useState(reduced);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      loadImage(LOBBY_ASSETS.background),
-      decodeFrame(dadFrameSrc(0)),
-    ]).then((results) => {
-      if (cancelled) return;
-      framesRef.current[0] = results[1];
-      setReady(true);
-      draw(0);
+    loadImage(LOBBY_ASSETS.background).then(() => {
+      if (!cancelled) setReady(true);
     });
     return () => {
       cancelled = true;
@@ -74,81 +45,30 @@ export function StartLobby() {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
-    let cancelled = false;
-    const loadRest = async () => {
-      const loaded = await Promise.all(
-        Array.from({ length: DAD_LOOP.frameCount - 1 }, (_, i) => decodeFrame(dadFrameSrc(i + 1))),
-      );
-      if (cancelled) {
-        for (const item of loaded) {
-          if (item && "close" in item) item.close();
-        }
-        return;
-      }
-      for (let i = 0; i < loaded.length; i++) framesRef.current[i + 1] = loaded[i];
-      if (loaded.every(Boolean)) setLoopReady(true);
-    };
-    const idle = window.setTimeout(() => {
-      void loadRest();
-    }, 0);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(idle);
-      for (const item of framesRef.current) {
-        if (item && "close" in item) item.close();
-      }
-      framesRef.current = [];
-    };
-  }, [ready]);
-
-  useEffect(() => {
-    if (ready) draw(0);
-  }, [ready]);
-
-  useEffect(() => {
-    if (!loopReady || reduced) return;
-    let raf = 0;
-    let origin = performance.now();
-    let hiddenAt = 0;
-    let last = -1;
-
-    const tick = (now: number) => {
-      const next = loopFrameIndex(now - origin);
-      if (next !== last) {
-        last = next;
-        draw(next);
-        setFrame(next);
-      }
-      raf = window.requestAnimationFrame(tick);
-    };
-
-    const onVisibility = () => {
-      if (document.hidden) {
-        hiddenAt = performance.now();
-        window.cancelAnimationFrame(raf);
-        raf = 0;
-      } else if (hiddenAt) {
-        origin += performance.now() - hiddenAt;
-        hiddenAt = 0;
-        raf = window.requestAnimationFrame(tick);
-      }
-    };
-
-    document.addEventListener("visibilitychange", onVisibility);
-    raf = window.requestAnimationFrame(tick);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [loopReady, reduced]);
+    const canvas = canvasRef.current;
+    const host = dadRef.current;
+    if (!ready || !canvas || !host || reduced) return;
+    const handle = playDadVideo(canvas, {
+      reduced,
+      onReady: () => {
+        host.dataset.dadPlayback = "playing";
+        setPlaying(true);
+      },
+      onFallback: () => {
+        host.dataset.dadPlayback = "still";
+        setFallback(true);
+      },
+    });
+    return () => handle.stop();
+  }, [ready, reduced]);
 
   const logoCenterY = stage.logoCenterPx;
+  const showPoster = fallback || !playing;
 
   return (
     <div
       data-start-lobby="true"
-      data-dad-loop={loopReady ? "ready" : "loading"}
+      data-dad-loop={playing ? "ready" : fallback ? "still" : "loading"}
       className={`lobby-root${ready ? " is-ready" : ""}${reduced ? " is-reduced" : ""}`}
     >
       <div
@@ -178,8 +98,9 @@ export function StartLobby() {
         />
 
         <div
+          ref={dadRef}
           className="lobby-dad"
-          data-dad-frame={frame}
+          data-dad-playback={playing ? "playing" : "still"}
           style={{
             left: bgPct(LOBBY_DAD.leftPx, "x"),
             top: bgPct(LOBBY_DAD.topPx, "y"),
@@ -187,11 +108,13 @@ export function StartLobby() {
             height: bgPct(LOBBY_DAD.heightPx, "y"),
           }}
         >
-          <canvas
-            ref={canvasRef}
-            className="lobby-dad-canvas"
-            width={DAD_LOOP.frameWidth}
-            height={DAD_LOOP.frameHeight}
+          <canvas ref={canvasRef} className="lobby-dad-canvas" />
+          <img
+            className="lobby-dad-poster"
+            src={DAD_VIDEO.poster}
+            alt=""
+            draggable={false}
+            hidden={!showPoster}
           />
         </div>
 
