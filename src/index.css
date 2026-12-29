@@ -225,6 +225,13 @@ button:focus-visible {
   user-select: none;
   -webkit-user-drag: none;
 }
+/* `display: block` wins over the browser `[hidden]` rule, so playback state hides the still. */
+.lobby-dad[data-dad-playback="playing"] .lobby-dad-poster {
+  display: none;
+}
+.lobby-dad[data-dad-playback="still"] .lobby-dad-canvas {
+  visibility: hidden;
+}
 .lobby-root.is-reduced .lobby-stage,
 .lobby-root.is-reduced .lobby-title {
   animation: none;

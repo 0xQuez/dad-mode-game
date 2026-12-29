@@ -4,7 +4,6 @@ export const DAD_VIDEO = {
   poster: "/lobby/v10/dad-still.webp",
   contentWidth: 520,
   contentHeight: 1047,
-  fps: 24,
 } as const;
 
 const VERT = `
@@ -59,7 +58,7 @@ function makeVideo(src: string): HTMLVideoElement {
   video.crossOrigin = "anonymous";
   video.src = src;
   video.setAttribute("aria-hidden", "true");
-  video.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:0;bottom:0;";
+  video.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;visibility:hidden;pointer-events:none;left:-9999px;bottom:0;";
   document.body.appendChild(video);
   return video;
 }
@@ -199,7 +198,7 @@ export function playDadVideo(
         if (stopped) return;
         if (!looping) drawVideo();
         else if (hasFrame) paint();
-        if (!looping && video.duration && meta.mediaTime >= video.duration - 1 / (DAD_VIDEO.fps * 2)) {
+        if (!looping && (video.ended || (video.duration > 0 && meta.mediaTime >= video.duration - 0.001))) {
           restart();
         }
         schedule();

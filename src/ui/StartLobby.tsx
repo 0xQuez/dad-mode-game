@@ -48,22 +48,26 @@ export function StartLobby() {
     const canvas = canvasRef.current;
     const host = dadRef.current;
     if (!ready || !canvas || !host || reduced) return;
-    const handle = playDadVideo(canvas, {
+    let handle: ReturnType<typeof playDadVideo> | undefined;
+    handle = playDadVideo(canvas, {
       reduced,
       onReady: () => {
         host.dataset.dadPlayback = "playing";
         setPlaying(true);
       },
       onFallback: () => {
+        handle?.stop();
         host.dataset.dadPlayback = "still";
+        setPlaying(false);
         setFallback(true);
       },
     });
-    return () => handle.stop();
+    return () => handle?.stop();
   }, [ready, reduced]);
 
   const logoCenterY = stage.logoCenterPx;
   const showPoster = fallback || !playing;
+  const playback = playing && !fallback ? "playing" : "still";
 
   return (
     <div
@@ -100,7 +104,7 @@ export function StartLobby() {
         <div
           ref={dadRef}
           className="lobby-dad"
-          data-dad-playback={playing ? "playing" : "still"}
+          data-dad-playback={playback}
           style={{
             left: bgPct(LOBBY_DAD.leftPx, "x"),
             top: bgPct(LOBBY_DAD.topPx, "y"),

@@ -3,6 +3,11 @@ import lobbySource from "./StartLobby.tsx?raw";
 import playerSource from "./dadVideoPlayer.ts?raw";
 import configSource from "./lobbyConfig.ts?raw";
 import screenSource from "./StartScreen.tsx?raw";
+// Vitest runs in Node; the app tsconfig does not include Node types.
+// @ts-ignore -- CSS ?raw imports resolve to an empty string in this Vitest setup.
+import { readFileSync } from "node:fs";
+
+const cssSource = readFileSync(new URL("../index.css", import.meta.url), "utf8");
 
 describe("painted start lobby", () => {
   it("plays the packed Dad video on a WebGL canvas", () => {
@@ -28,5 +33,13 @@ describe("painted start lobby", () => {
     expect(configSource).not.toMatch(/steam\.webp/);
     expect(configSource).not.toMatch(/pose-hold/);
     expect(screenSource).not.toMatch(/dad-word/);
+  });
+
+  it("shows either the still or the canvas, never both", () => {
+    expect(cssSource).toMatch(/\.lobby-dad\[data-dad-playback="playing"\]\s+\.lobby-dad-poster\s*\{[^}]*display:\s*none/);
+    expect(cssSource).toMatch(/\.lobby-dad\[data-dad-playback="still"\]\s+\.lobby-dad-canvas\s*\{[^}]*visibility:\s*hidden/);
+    expect(lobbySource).toMatch(/playing && !fallback \? "playing" : "still"/);
+    expect(lobbySource).toMatch(/data-dad-playback=\{playback\}/);
+    expect(lobbySource).toMatch(/setPlaying\(false\)/);
   });
 });
