@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GridDishwasherScene } from "./scene/GridDishwasherScene.tsx";
+import { StartLobby } from "./ui/StartLobby.tsx";
+import * as music from "./audio/music.ts";
 import type { ProjectedRacks } from "./scene/rackProjection.ts";
 import type { TransitionSample } from "./scene/transitionTimeline.ts";
 import { useGridGame } from "./state/useGridGame.ts";
@@ -10,6 +12,7 @@ import { LevelSelect } from "./ui/LevelSelect.tsx";
 import { ScoreScreen } from "./ui/ScoreScreen.tsx";
 import { SettingsModal } from "./ui/SettingsModal.tsx";
 import { StartScreen } from "./ui/StartScreen.tsx";
+import { StartFlash } from "./ui/StartFlash.tsx";
 import { OrientationPanel } from "./ui/OrientationPanel.tsx";
 import { OrientationThumbBaker } from "./ui/OrientationThumbs.tsx";
 import { orientationOptionsFor, pickIdleGhostPreview, previewAtAnchor } from "./state/orientationOptions.ts";
@@ -34,6 +37,7 @@ export default function App() {
     };
   }, []);
   const [transitionSample, setTransitionSample] = useState<TransitionSample | null>(null);
+  const [startFlash, setStartFlash] = useState(false);
 
   const { completeTransition, skipTransition } = game;
   const handleCompleteTransition = useCallback(() => {
@@ -117,8 +121,8 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [orientationActive, selectedItem, selectedOrientationId, cycleSelectedOrientation, setSelectedOrientation, clearSelection, commitEditPlacement]);
 
+  const showKitchen = game.phase === "start" || startFlash;
   const show3D =
-    game.phase === "start" ||
     game.phase === "transition" ||
     game.phase === "inventory" ||
     game.phase === "pullout" ||
@@ -130,8 +134,43 @@ export default function App() {
   const hudArriveVisible = false;
   const showPinnedTray = game.phase === "overhead";
 
+  useEffect(() => {
+    const unlock = () => {
+      music.unlockMusic();
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    window.addEventListener("touchstart", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("touchstart", unlock);
+    };
+  }, []);
+
+  useEffect(() => {
+    const menuPhase = game.phase === "start" || game.phase === "levelSelect";
+    if (menuPhase && game.settings.musicEnabled) music.startMusic();
+    else music.stopMusic();
+  }, [game.phase, game.settings.musicEnabled]);
+
+  const { goToLevelSelect } = game;
+  const handleStart = useCallback(() => {
+    music.unlockMusic();
+    setStartFlash(true);
+  }, []);
+
+  const handleFlashPeak = useCallback(() => {
+    goToLevelSelect();
+  }, [goToLevelSelect]);
+
+  const handleFlashDone = useCallback(() => {
+    setStartFlash(false);
+  }, []);
+
   return (
     <main style={{ width: "100%", height: viewportH ? `${viewportH}px` : "100svh", maxHeight: "100svh", position: "relative", overflow: "hidden", touchAction: "none" }}>
+      {showKitchen && <StartLobby />}
       {show3D && (
         <GridDishwasherScene
           phase={game.phase}
@@ -165,10 +204,12 @@ export default function App() {
 
       {game.phase === "start" && (
         <StartScreen
-          onStart={game.goToLevelSelect}
+          onStart={handleStart}
           onOpenSettings={() => game.setSettingsOpen(true)}
         />
       )}
+
+      <StartFlash active={startFlash} onPeak={handleFlashPeak} onDone={handleFlashDone} />
 
       {game.phase === "levelSelect" && (
         <LevelSelect

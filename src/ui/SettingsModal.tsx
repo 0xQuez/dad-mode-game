@@ -94,6 +94,46 @@ export function SettingsModal({
           </p>
         </div>
 
+        {/* Music */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "14px 0",
+            borderBottom: "1px solid #e6eff1",
+          }}
+        >
+          <span style={{ fontSize: 17, fontWeight: 800, color: "#17343a" }}>Music</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.musicEnabled}
+            aria-label="Music"
+            onClick={() => onUpdate({ musicEnabled: !settings.musicEnabled })}
+            style={{
+              width: 56,
+              height: 32,
+              borderRadius: 999,
+              padding: 3,
+              background: settings.musicEnabled ? "#58c459" : "#c6d6da",
+              display: "flex",
+              justifyContent: settings.musicEnabled ? "flex-end" : "flex-start",
+              transition: "background 150ms ease",
+            }}
+          >
+            <span
+              style={{
+                width: 26,
+                height: 26,
+                borderRadius: "50%",
+                background: "#ffffff",
+                boxShadow: "0 2px 4px rgba(0,0,0,0.18)",
+              }}
+            />
+          </button>
+        </div>
+
         {/* Sound Effects */}
         <div
           style={{

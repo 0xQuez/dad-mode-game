@@ -26,6 +26,7 @@ import type {
   ValidAnchor,
 } from "../engine/grid/index.ts";
 import * as sfx from "../audio/sfx.ts";
+import * as music from "../audio/music.ts";
 import { pickIdleGhostPreview, placementAtAnchor } from "./orientationOptions.ts";
 
 export type GamePhase =
@@ -55,6 +56,7 @@ export interface BlockedFeedback {
 export interface GridGameSettings {
   readonly overheadAngle: OverheadAngle;
   readonly soundEnabled: boolean;
+  readonly musicEnabled: boolean;
   readonly hapticsEnabled: boolean;
 }
 
@@ -90,15 +92,16 @@ export function saveLevelProgress(progress: Record<string, LevelProgress>): void
 export function loadSettings(): GridGameSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { overheadAngle: 80, soundEnabled: true, hapticsEnabled: false };
+    if (!raw) return { overheadAngle: 80, soundEnabled: true, musicEnabled: true, hapticsEnabled: false };
     const parsed = JSON.parse(raw) as Partial<GridGameSettings>;
     return {
       overheadAngle: parsed.overheadAngle === 70 ? 70 : 80,
       soundEnabled: parsed.soundEnabled !== false,
+      musicEnabled: parsed.musicEnabled !== false,
       hapticsEnabled: parsed.hapticsEnabled === true,
     };
   } catch {
-    return { overheadAngle: 80, soundEnabled: true, hapticsEnabled: false };
+    return { overheadAngle: 80, soundEnabled: true, musicEnabled: true, hapticsEnabled: false };
   }
 }
 
@@ -522,6 +525,7 @@ export function useGridGame(): GridGameState {
 
   useEffect(() => {
     sfx.setMuted(!settings.soundEnabled);
+    music.setMusicEnabled(settings.musicEnabled);
     saveSettings(settings);
   }, [settings]);
 

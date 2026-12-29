@@ -1,4 +1,6 @@
 :root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --font-display: "Baloo 2", system-ui, -apple-system, sans-serif;
   --teal-bg: #1f9d95;
   --teal-dark: #157a74;
@@ -145,6 +147,105 @@ button:focus-visible {
   cursor: default;
 }
 
+/* Painted start-screen lobby */
+.lobby-root {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #f4e6cc;
+  pointer-events: none;
+}
+.lobby-blur {
+  position: absolute;
+  inset: -12%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(28px) saturate(1.05);
+  transform: scale(1.08);
+  opacity: 0.9;
+}
+.lobby-stage {
+  position: absolute;
+  overflow: hidden;
+  transform-origin: 48% 62%;
+  animation: lobbyKenBurns 18s ease-in-out infinite alternate;
+}
+.lobby-bg,
+.lobby-dad-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.lobby-bg {
+  position: absolute;
+  inset: 0;
+}
+.lobby-start-btn {
+  width: 100%;
+  min-height: 47px;
+  padding: 10px 26px;
+  font-size: 22px;
+}
+.lobby-title {
+  position: absolute;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: lobbyTitlePop 260ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+.lobby-dad-shadow {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(30, 25, 15, 0.5);
+  filter: blur(8px);
+  pointer-events: none;
+}
+.lobby-dad {
+  position: absolute;
+  pointer-events: none;
+}
+.lobby-dad-canvas,
+.lobby-dad-poster {
+  position: absolute;
+  inset: 0;
+}
+.lobby-dad-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* `display: block` wins over the browser `[hidden]` rule, so playback state hides the still. */
+.lobby-dad[data-dad-playback="playing"] .lobby-dad-poster {
+  display: none;
+}
+.lobby-dad[data-dad-playback="still"] .lobby-dad-canvas {
+  visibility: hidden;
+}
+.lobby-root.is-reduced .lobby-stage,
+.lobby-root.is-reduced .lobby-title {
+  animation: none;
+}
+
+@keyframes lobbyKenBurns {
+  from { transform: scale(1); }
+  to { transform: scale(1.018); }
+}
+@keyframes lobbyTitlePop {
+  0% { transform: translate(-50%, -50%) scale(0.75); opacity: 0; }
+  65% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
 /* DAD MODE title styling — clean A, zero decoration */
 .dad-word {
   font-size: 64px;
