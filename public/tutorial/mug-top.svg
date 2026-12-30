@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 100" width="124" height="100">
+  <!-- teal mug upside down, seen from above: round base with cream foot ring, C-handle on the right -->
+  <path d="M84 26 C118 22 120 78 84 74" fill="none" stroke="#2b7a74" stroke-width="13" stroke-linecap="round"/>
+  <path d="M84 24 C116 20 118 74 84 72" fill="none" stroke="#45aaa2" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="50" cy="52" r="46" fill="#2b7a74"/>
+  <circle cx="50" cy="49" r="46" fill="#389890"/>
+  <circle cx="50" cy="49" r="33" fill="none" stroke="#fff5dc" stroke-width="7"/>
+  <circle cx="50" cy="49" r="28" fill="#3fa39b"/>
+  <path d="M22 36 Q27 22 41 16" stroke="#8fd3cd" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.9"/>
+</svg>

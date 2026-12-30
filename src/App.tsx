@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { GridDishwasherScene } from "./scene/GridDishwasherScene.tsx";
 import { StartLobby } from "./ui/StartLobby.tsx";
 import * as music from "./audio/music.ts";
@@ -17,6 +17,9 @@ import { OrientationPanel } from "./ui/OrientationPanel.tsx";
 import { OrientationThumbBaker } from "./ui/OrientationThumbs.tsx";
 import { orientationOptionsFor, pickIdleGhostPreview, previewAtAnchor } from "./state/orientationOptions.ts";
 import { FOOTPRINTS } from "./engine/grid/index.ts";
+import { loadTutorialSeen, saveTutorialSeen, shouldOpenTutorialOnLevelStart } from "./ui/tutorial/tutorialStorage.ts";
+
+const TutorialOverlay = lazy(() => import("./ui/tutorial/TutorialOverlay.tsx"));
 
 export default function App() {
   const game = useGridGame();
@@ -38,6 +41,8 @@ export default function App() {
   }, []);
   const [transitionSample, setTransitionSample] = useState<TransitionSample | null>(null);
   const [startFlash, setStartFlash] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [pendingLevelId, setPendingLevelId] = useState<string | null>(null);
 
   const { completeTransition, skipTransition } = game;
   const handleCompleteTransition = useCallback(() => {
@@ -168,6 +173,32 @@ export default function App() {
     setStartFlash(false);
   }, []);
 
+  const { startLevel } = game;
+  const handleSelectLevel = useCallback(
+    (levelId: string) => {
+      if (shouldOpenTutorialOnLevelStart(loadTutorialSeen())) {
+        setPendingLevelId(levelId);
+        setTutorialOpen(true);
+        return;
+      }
+      startLevel(levelId);
+    },
+    [startLevel],
+  );
+
+  const handleOpenHowToPlay = useCallback(() => {
+    setPendingLevelId(null);
+    setTutorialOpen(true);
+  }, []);
+
+  const handleCloseTutorial = useCallback(() => {
+    saveTutorialSeen();
+    setTutorialOpen(false);
+    const nextLevelId = pendingLevelId;
+    setPendingLevelId(null);
+    if (nextLevelId) startLevel(nextLevelId);
+  }, [pendingLevelId, startLevel]);
+
   return (
     <main style={{ width: "100%", height: viewportH ? `${viewportH}px` : "100svh", maxHeight: "100svh", position: "relative", overflow: "hidden", touchAction: "none" }}>
       {showKitchen && <StartLobby />}
@@ -214,10 +245,17 @@ export default function App() {
       {game.phase === "levelSelect" && (
         <LevelSelect
           progress={game.progress}
-          onSelectLevel={game.startLevel}
+          onSelectLevel={handleSelectLevel}
           onBack={game.goToStart}
           onOpenSettings={() => game.setSettingsOpen(true)}
+          onOpenHowToPlay={handleOpenHowToPlay}
         />
+      )}
+
+      {tutorialOpen && (
+        <Suspense fallback={null}>
+          <TutorialOverlay onClose={handleCloseTutorial} />
+        </Suspense>
       )}
 
       {game.phase === "transition" && (

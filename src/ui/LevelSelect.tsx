@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import * as sfx from "../audio/sfx.ts";
 import { GRID_LEVELS } from "../engine/grid/levels.ts";
 import type { LevelProgress } from "../state/useGridGame.ts";
+import { HOW_TO_PLAY_LABEL } from "./tutorial/tutorialCards.ts";
 
 interface LevelSelectProps {
   progress: Record<string, LevelProgress>;
   onSelectLevel: (levelId: string) => void;
   onBack: () => void;
   onOpenSettings: () => void;
+  onOpenHowToPlay: () => void;
 }
 
 function StarRow({ stars }: { stars: number }) {
@@ -67,6 +69,7 @@ export function LevelSelect({
   onSelectLevel,
   onBack,
   onOpenSettings,
+  onOpenHowToPlay,
 }: LevelSelectProps) {
   const [shakingId, setShakingId] = useState<string | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
@@ -152,7 +155,7 @@ export function LevelSelect({
       </div>
 
       {/* Header */}
-      <div style={{ textAlign: "center", marginTop: 6, marginBottom: 16 }}>
+      <div style={{ textAlign: "center", marginTop: 6, marginBottom: 10 }}>
         <h1
           style={{
             fontSize: 34,
@@ -175,6 +178,46 @@ export function LevelSelect({
         >
           5 levels · pick any load
         </p>
+        <button
+          type="button"
+          data-how-to-play="true"
+          onClick={onOpenHowToPlay}
+          style={{
+            marginTop: 12,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            height: 40,
+            padding: "0 16px 0 8px",
+            borderRadius: 999,
+            background: "#fff6de",
+            border: "2px solid #fffdf4",
+            boxShadow: "0 4px 0 #c98a1c, 0 8px 16px rgba(15, 58, 56, 0.18)",
+            color: "#5a3410",
+            fontSize: 18,
+            fontWeight: 800,
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: 26,
+              height: 26,
+              borderRadius: "50%",
+              background: "linear-gradient(180deg, #ffd978 0%, #f5b93f 100%)",
+              boxShadow: "0 2px 0 #c98a1c",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 16,
+              fontWeight: 800,
+              color: "#5a3410",
+            }}
+          >
+            ?
+          </span>
+          {HOW_TO_PLAY_LABEL}
+        </button>
       </div>
 
       {/* 5 identical rectangular level buttons (v5/final/02-level-select.png) */}
@@ -185,7 +228,7 @@ export function LevelSelect({
           display: "flex",
           flexDirection: "column",
           gap: 14,
-          paddingTop: 4,
+          paddingTop: 18,
         }}
       >
         {GRID_LEVELS.map((lvl) => {
